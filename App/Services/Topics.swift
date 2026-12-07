@@ -42,7 +42,7 @@ enum Topic: String, CaseIterable, Identifiable {
     }
 }
 
-/// Ian's own sections, on top of the automatic ones.
+/// the owner's own sections, on top of the automatic ones.
 @MainActor
 enum MyTopics {
     private static let key = "myTopics"

@@ -142,7 +142,7 @@ final class Library: ObservableObject {
                 if url != nil { Feedback.shared.record(.save, article) }
             } else if let url, let existing = article(for: url), existing.id != item.id {
                 // Shared again: bring it to the top, and if it never came through in full, try again
-                // (Ian may have logged in since).
+                // (the owner may have logged in since).
                 existing.createdAt = item.createdAt
                 existing.readAt = nil
                 if existing.origin == .recommended { existing.origin = .saved }
@@ -210,7 +210,7 @@ final class Library: ObservableObject {
         refreshOutside()
     }
 
-    /// Stores the article text picked up from the page Ian opened inside Shelf, and remembers the
+    /// Stores the article text picked up from the page the owner opened inside Shelf, and remembers the
     /// site's login so future articles from it come through in full by themselves.
     func applyCaptured(_ extracted: ExtractedArticle, to article: Article, from url: URL) async {
         article.apply(extracted)
@@ -264,7 +264,7 @@ final class Library: ObservableObject {
     private static let doneKey = "queueDone"
     private static let doneWindow: TimeInterval = 60 * 24 * 3600
 
-    /// Remembers links Ian finished with whose article is about to go (deleted, turned down, or a
+    /// Remembers links the owner finished with whose article is about to go (deleted, turned down, or a
     /// read pick being tidied away), since nothing is left to look at afterwards.
     private func noteDone(_ article: Article, at date: Date = .now) {
         guard let url = article.urlString else { return }
@@ -274,7 +274,7 @@ final class Library: ObservableObject {
         UserDefaults.standard.set(done, forKey: Self.doneKey)
     }
 
-    /// Ian's unread saves, newest first, and every link he read, deleted or turned down lately.
+    /// the owner's unread saves, newest first, and every link he read, deleted or turned down lately.
     func readingQueue() -> [String: Any] {
         let iso = ISO8601DateFormatter()
         let cutoff = Date.now.addingTimeInterval(-Self.doneWindow)
@@ -312,7 +312,7 @@ final class Library: ObservableObject {
 
     // MARK: Housekeeping
 
-    /// Removes old recommendations Ian never saved.
+    /// Removes old recommendations the owner never saved.
     func pruneRecommendations() {
         let recRaw = Article.Origin.recommended.rawValue
         let cutoff = Date.now.addingTimeInterval(-21 * 24 * 3600)

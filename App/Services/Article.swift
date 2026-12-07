@@ -30,7 +30,7 @@ final class Article {
     var createdAt: Date
     var readAt: Date?
     var isFavorite: Bool
-    /// Index of the furthest block reached, used to reopen where Ian left off.
+    /// Index of the furthest block reached, used to reopen where the owner left off.
     var progressIndex: Int
     var blockCount: Int
     var attempts: Int
@@ -39,9 +39,9 @@ final class Article {
     var sharedText: String?
     /// Only the start of a subscriber-only article came through.
     var isPartial: Bool = false
-    /// Ian's thumb on a For You pick: 1 liked, -1 not for him, 0 not rated.
+    /// the owner's thumb on a For You pick: 1 liked, -1 not for him, 0 not rated.
     var rating: Int = 0
-    /// A section Ian chose himself; when empty, Shelf sorts the article automatically.
+    /// A section the owner chose himself; when empty, Shelf sorts the article automatically.
     var customTopic: String?
 
     init(id: UUID = UUID(), url: URL?, title: String? = nil, origin: Origin = .saved, createdAt: Date = .now) {

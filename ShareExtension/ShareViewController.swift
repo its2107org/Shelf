@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import WidgetKit
 
-/// The little "Saved to Shelf" card that appears when Ian taps Share, then Shelf.
+/// The little "Saved to Shelf" card that appears when the owner taps Share, then Shelf.
 @objc(ShareViewController)
 final class ShareViewController: UIViewController {
     private let model = SaveCardModel()

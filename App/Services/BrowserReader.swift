@@ -3,7 +3,7 @@ import UIKit
 import WebKit
 
 /// A hidden, full browser for pages that only show their text to real browsers or signed-in
-/// readers. It shares the sign-ins Ian made under "Sites I subscribe to".
+/// readers. It shares the sign-ins the owner made under "Sites I subscribe to".
 @MainActor
 final class BrowserReader: NSObject, WKNavigationDelegate {
     static let shared = BrowserReader()

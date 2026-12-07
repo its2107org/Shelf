@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-/// Shows an article's real web page inside Shelf, signed in with Ian's saved logins, and quietly
+/// Shows an article's real web page inside Shelf, signed in with the owner's saved logins, and quietly
 /// picks up the full text as soon as it appears. If the site asks him to log in, he does it right
 /// here, once, and Shelf remembers it.
 struct PageReaderView: View {
@@ -76,7 +76,7 @@ struct PageReaderView: View {
     }
 }
 
-/// What the page has shown so far, so Ian can take it by hand if Shelf isn't sure it's complete.
+/// What the page has shown so far, so the owner can take it by hand if Shelf isn't sure it's complete.
 @MainActor
 final class CaptureModel: ObservableObject {
     @Published var latest: ExtractedArticle?
@@ -172,7 +172,7 @@ struct PageCaptureWebView: UIViewRepresentable {
                 model.latestURL = pageURL
             }
             // On subscription sites a short piece can't be told apart from a teaser, so for those
-            // Ian taps "Use this" himself.
+            // the owner taps "Use this" himself.
             if article.isComplete(for: pageURL) {
                 deliver(article, from: pageURL)
             }

@@ -132,7 +132,7 @@ enum SnapshotStore {
     }
 }
 
-/// Sites Ian has signed in to inside Shelf, and their sign-in cookies, so the Share button can
+/// Sites the owner has signed in to inside Shelf, and their sign-in cookies, so the Share button can
 /// fetch subscriber articles too.
 enum SubscribedSites {
     private static let service = "shelf.sites"

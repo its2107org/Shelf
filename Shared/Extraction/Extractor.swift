@@ -88,7 +88,7 @@ final class Extractor: NSObject {
         var article = try await extract(html: html, url: http.url ?? url)
         if article.isComplete(for: url) { return article }
         // Only a teaser (or nothing) came through. The full text may need the page's own scripts,
-        // or Ian's sign-in, so try the full hidden browser, and keep whichever got more.
+        // or the owner's sign-in, so try the full hidden browser, and keep whichever got more.
         if let fuller = try? await viaBrowser(url, otherwise: ExtractorError.notReadable),
            fuller.wordCount > article.wordCount {
             article = fuller
@@ -118,7 +118,7 @@ final class Extractor: NSObject {
         return nil
     }
 
-    /// Opens the page in a real, hidden browser (signed in to Ian's subscribed sites) and reads it
+    /// Opens the page in a real, hidden browser (signed in to the owner's subscribed sites) and reads it
     /// once loaded. Slower, so only used when the quick way doesn't work. Not used in the Share card.
     private func viaBrowser(_ url: URL, otherwise error: Error) async throws -> ExtractedArticle {
         guard let browser = Extractor.browser, let json = await browser(url, scripts) else { throw error }
@@ -127,7 +127,7 @@ final class Extractor: NSObject {
         return article
     }
 
-    /// The extraction scripts, for pages Ian opens inside Shelf.
+    /// The extraction scripts, for pages the owner opens inside Shelf.
     var pageScripts: String { scripts }
 
     /// Extracts an already-downloaded page (for example, one captured from Safari).

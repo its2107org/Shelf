@@ -219,7 +219,7 @@ struct SignInWebView: UIViewRepresentable {
 
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 
-    /// Forgets the logins for sites Ian removed, everywhere Shelf kept them.
+    /// Forgets the logins for sites the owner removed, everywhere Shelf kept them.
     @MainActor
     static func signOut(of hosts: [String]) async {
         let matches = { (cookie: HTTPCookie) -> Bool in

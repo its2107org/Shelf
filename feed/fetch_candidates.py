@@ -1,4 +1,4 @@
-"""Collects fresh headlines from Ian's subscription sites (NYT, WSJ, Bloomberg, Axios) so the
+"""Collects fresh headlines from the owner's subscription sites (NYT, WSJ, Bloomberg, Axios) so the
 For You picker can choose from real article links. Runs on GitHub, which can reach these feeds."""
 import json, sys, urllib.request, email.utils, datetime, xml.etree.ElementTree as ET
 

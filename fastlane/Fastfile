@@ -1,4 +1,4 @@
-# Builds Shelf and sends it to TestFlight. Uses the same Apple setup as Ian's Trio build
+# Builds Shelf and sends it to TestFlight. Uses the same Apple setup as the owner's Trio build
 # (the same secrets and the same Match-Secrets certificate store).
 
 default_platform(:ios)
@@ -118,7 +118,7 @@ platform :ios do
     UI.success("Secrets work and the certificate store is reachable")
   end
 
-  desc "Make sure Ian is set up as a TestFlight tester (safe to repeat)"
+  desc "Make sure the owner is set up as a TestFlight tester (safe to repeat)"
   lane :testers do
     api_key
     app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)

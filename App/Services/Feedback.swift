@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// What Ian likes: his thumbs on For You picks and the things he saves. Kept on the phone, and,
+/// What the owner likes: his thumbs on For You picks and the things he saves. Kept on the phone, and,
 /// once he connects his private GitHub project, sent there so the daily picker can learn from it.
 /// Only titles, links and site names (including the names of sites he subscribes to) ever leave the phone: never article text or logins.
 @MainActor
@@ -92,7 +92,7 @@ final class Feedback: ObservableObject {
 
     // MARK: Sharing with Lamplight
 
-    /// A second copy of the key that iCloud Keychain carries to Ian's iPad, so Lamplight can read
+    /// A second copy of the key that iCloud Keychain carries to the owner's iPad, so Lamplight can read
     /// the reading queue from the same private project. The phone-only copy above stays as it is.
     private static let syncService = "shelf.feedback.sync"
 
@@ -151,7 +151,7 @@ final class Feedback: ObservableObject {
 
     // MARK: Reading queue
 
-    /// What Lamplight, the iPad reader, shows at bedtime: Ian's unread saves, and what he's done with.
+    /// What Lamplight, the iPad reader, shows at bedtime: the owner's unread saves, and what he's done with.
     private static let queuePath = "queue.json"
     private var queueTask: Task<Void, Never>?
     private var queueDirty = false

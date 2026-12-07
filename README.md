@@ -1,6 +1,6 @@
 # Shelf
 
-Ian's read-later app for iPhone. Share articles, posts and links to Shelf from any app and read them later as clean, plain text, even offline. A **For You** tab shows articles Claude picks each morning.
+The owner's read-later app for iPhone. Share articles, posts and links to Shelf from any app and read them later as clean, plain text, even offline. A **For You** tab shows articles Claude picks each morning.
 
 ## How it's built
 

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Rebuilds ShareExtension/SafariCapture.js from the shared extraction scripts.
-# Safari runs that file on the page Ian is viewing, so subscriber articles are captured as he sees them.
+# Safari runs that file on the page the owner is viewing, so subscriber articles are captured as he sees them.
 set -e
 cd "$(dirname "$0")/.."
 {
