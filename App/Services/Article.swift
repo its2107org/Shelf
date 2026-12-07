@@ -39,7 +39,7 @@ final class Article {
     var sharedText: String?
     /// Only the start of a subscriber-only article came through.
     var isPartial: Bool = false
-    /// The owner's thumb on a For You pick: 1 liked, -1 not for him, 0 not rated.
+    /// the owner's thumb on a For You pick: 1 liked, -1 not for him, 0 not rated.
     var rating: Int = 0
     /// A section the owner chose himself; when empty, Shelf sorts the article automatically.
     var customTopic: String?

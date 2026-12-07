@@ -274,7 +274,7 @@ final class Library: ObservableObject {
         UserDefaults.standard.set(done, forKey: Self.doneKey)
     }
 
-    /// The owner's unread saves, newest first, and every link he read, deleted or turned down lately.
+    /// the owner's unread saves, newest first, and every link he read, deleted or turned down lately.
     func readingQueue() -> [String: Any] {
         let iso = ISO8601DateFormatter()
         let cutoff = Date.now.addingTimeInterval(-Self.doneWindow)

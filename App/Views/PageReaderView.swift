@@ -172,7 +172,7 @@ struct PageCaptureWebView: UIViewRepresentable {
                 model.latestURL = pageURL
             }
             // On subscription sites a short piece can't be told apart from a teaser, so for those
-            // The owner taps "Use this" himself.
+            // the owner taps "Use this" himself.
             if article.isComplete(for: pageURL) {
                 deliver(article, from: pageURL)
             }

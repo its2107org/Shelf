@@ -48,3 +48,4 @@ jobs:
           path: |
             shots
             build.log
+          retention-days: 7
