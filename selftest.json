@@ -1,0 +1,140 @@
+[
+  {
+    "firstText" : "Andy Burnham has held talks with Volodymyr Zelensky in Downing Street, after announcing a new package of long-range Storm Shadow missiles will be delivered to U",
+    "images" : 0,
+    "ms" : 2173,
+    "ok" : true,
+    "paragraphs" : 18,
+    "site" : "BBC News",
+    "title" : "UK to provide more Storm Shadow missiles to Ukraine as Zelensky meets PM and Prince William",
+    "url" : "https:\/\/www.bbc.co.uk\/news\/articles\/cwm2m90e470zo?at_medium=RSS&at_campaign=rss",
+    "words" : 504
+  },
+  {
+    "firstText" : "The starting gun for movie awards season has been fired … and it’s perhaps a disconcerting moment for fans of You Can See Everything, the teasing, sensationally",
+    "images" : 0,
+    "ms" : 995,
+    "ok" : true,
+    "paragraphs" : 7,
+    "site" : "the Guardian",
+    "title" : "Christopher Nolan’s The Odyssey takes command of awards season with Golden Globes surge",
+    "url" : "https:\/\/www.theguardian.com\/film\/2026\/dec\/07\/christopher-nolans-the-odyssey-awards-season-nominations-golden-globes-surge",
+    "words" : 595
+  },
+  {
+    "error" : "badResponse",
+    "ms" : 97490,
+    "ok" : false,
+    "url" : "https:\/\/www.nytimes.com\/2026\/12\/07\/technology\/nvidia-chips-wall-street-china-southeast-asia.html"
+  },
+  {
+    "firstText" : "Audio will be available later today.",
+    "images" : 1,
+    "ms" : 778,
+    "ok" : true,
+    "paragraphs" : 15,
+    "site" : "NPR",
+    "title" : "Tesla and SpaceX call off a merger — at least for now",
+    "url" : "https:\/\/www.npr.org\/2026\/12\/07\/nx-s1-6067972\/tesla-spacex-merger-called-off",
+    "words" : 395
+  },
+  {
+    "error" : "badResponse",
+    "ms" : 39223,
+    "ok" : false,
+    "url" : "https:\/\/www.wsj.com\/articles\/palestinians-flock-back-to-northern-gaza-on-foot-after-hostage-release-breakthrough-3f60e2db"
+  },
+  {
+    "firstText" : "Subscribe to unlock this article",
+    "images" : 3,
+    "ms" : 71478,
+    "ok" : true,
+    "paragraphs" : 12,
+    "partial" : true,
+    "title" : "AI encryption warnings prompt ‘panic and confusion’ in corporate America",
+    "url" : "https:\/\/www.ft.com\/content\/28094d29-b65b-4a39-8c40-30ad0b4390ce?syn-25a6b1a6=1",
+    "words" : 127
+  },
+  {
+    "error" : "badResponse",
+    "ms" : 43802,
+    "ok" : false,
+    "url" : "https:\/\/www.economist.com\/finance-and-economics\/2026\/12\/06\/the-stock-market-has-become-impossible-to-value"
+  },
+  {
+    "firstText" : "Test Your ETF Knowledge In Our IQ Test",
+    "images" : 1,
+    "ms" : 49061,
+    "ok" : true,
+    "paragraphs" : 8,
+    "partial" : true,
+    "site" : "Bloomberg",
+    "title" : "Watch Test Your ETF Knowledge In Our IQ Test - Bloomberg",
+    "url" : "https:\/\/www.bloomberg.com\/news\/videos\/2026-12-07\/test-your-etf-knowledge-in-our-iq-test-video",
+    "words" : 71
+  },
+  {
+    "firstText" : "The 7LIVEDeveloping stories we're following",
+    "images" : 13,
+    "ms" : 1416,
+    "ok" : true,
+    "paragraphs" : 46,
+    "site" : "The Washington Post",
+    "title" : "Nearly 4,000 missing in Nepal floods declared dead, including about 70 Americans",
+    "url" : "https:\/\/www.washingtonpost.com\/world\/2026\/12\/07\/nearly-4000-missing-nepal-floods-declared-dead-including-about-70-americans\/",
+    "words" : 1565
+  },
+  {
+    "firstText" : "Britain spends billions preparing for enemies it can see. We buy tanks, warships and fighter aircraft, strengthen our cyber defences and worry about Putin’s amb",
+    "images" : 0,
+    "ms" : 1935,
+    "ok" : true,
+    "paragraphs" : 32,
+    "site" : "The Telegraph",
+    "title" : "Britain’s next enemy may be invisible – and we are dangerously unprepared",
+    "url" : "https:\/\/www.telegraph.co.uk\/global-health\/terror-and-security\/britains-next-enemy-may-be-invisible-and-we-are-unprepared\/",
+    "words" : 1160
+  },
+  {
+    "firstText" : "US Federal Reserve Chair Kevin Warsh speaks during a press conference following the Federal Open Market Committee's interest-rate decision in Washington, DC, on",
+    "images" : 0,
+    "ms" : 1119,
+    "ok" : true,
+    "paragraphs" : 24,
+    "site" : "CNBC",
+    "title" : "The Fed's looming interest rate increase is the easy part. What comes next will be harder",
+    "url" : "https:\/\/www.cnbc.com\/2026\/12\/07\/fed-rate-hike-december-2026-outlook.html",
+    "words" : 922
+  },
+  {
+    "firstText" : "just setting up my twttr",
+    "images" : 0,
+    "ms" : 1063,
+    "ok" : false,
+    "paragraphs" : 1,
+    "site" : "X",
+    "title" : "just setting up my twttr",
+    "url" : "https:\/\/x.com\/jack\/status\/20",
+    "words" : 5
+  },
+  {
+    "firstText" : "July 2023",
+    "images" : 0,
+    "ms" : 1385,
+    "ok" : true,
+    "paragraphs" : 263,
+    "title" : "How to Do Great Work",
+    "url" : "https:\/\/paulgraham.com\/greatwork.html",
+    "words" : 11822
+  },
+  {
+    "firstText" : "A bookcase also called a bookshelf, is a piece of furniture with horizontal shelves, often in a cabinet, used to store books or other printed materials. Bookcas",
+    "images" : 16,
+    "ms" : 1000,
+    "ok" : true,
+    "paragraphs" : 30,
+    "title" : "Bookcase - Wikipedia",
+    "url" : "https:\/\/en.wikipedia.org\/wiki\/Bookcase",
+    "words" : 2517
+  }
+]
