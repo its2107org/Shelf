@@ -5,7 +5,8 @@ import UIKit
 final class ImageCache {
     static let shared = ImageCache()
 
-    private let memory = NSCache<NSURL, UIImage>()
+    /// Keyed by address and size, so a small list thumbnail is never stretched into a big picture.
+    private let memory = NSCache<NSString, UIImage>()
     private let session: URLSession
 
     private init() {
@@ -18,16 +19,20 @@ final class ImageCache {
         memory.totalCostLimit = 80 * 1024 * 1024
     }
 
-    func cached(_ url: URL) -> UIImage? {
-        memory.object(forKey: url as NSURL)
+    private func key(_ url: URL, _ maxPixel: CGFloat) -> NSString {
+        "\(Int(maxPixel))|\(url.absoluteString)" as NSString
+    }
+
+    func cached(_ url: URL, maxPixel: CGFloat = 1400) -> UIImage? {
+        memory.object(forKey: key(url, maxPixel))
     }
 
     func image(for url: URL, maxPixel: CGFloat = 1400) async -> UIImage? {
-        if let hit = memory.object(forKey: url as NSURL) { return hit }
+        if let hit = memory.object(forKey: key(url, maxPixel)) { return hit }
         guard let (data, _) = try? await session.data(from: url) else { return nil }
         let image = await Task.detached(priority: .userInitiated) { Self.downsample(data, maxPixel: maxPixel) }.value
         if let image {
-            memory.setObject(image, forKey: url as NSURL, cost: Int(image.size.width * image.size.height * 4))
+            memory.setObject(image, forKey: key(url, maxPixel), cost: Int(image.size.width * image.size.height * 4))
         }
         return image
     }
@@ -70,7 +75,7 @@ struct CachedImage<Placeholder: View>: View {
         }
         .task(id: url) {
             guard let url else { return }
-            if let hit = ImageCache.shared.cached(url) { image = hit; return }
+            if let hit = ImageCache.shared.cached(url, maxPixel: maxPixel) { image = hit; return }
             let loaded = await ImageCache.shared.image(for: url, maxPixel: maxPixel)
             withAnimation(.easeOut(duration: 0.2)) { image = loaded }
         }

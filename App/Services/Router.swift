@@ -14,6 +14,8 @@ final class Router: ObservableObject {
     @Published var showSettings = ProcessInfo.processInfo.arguments.contains("-ShelfDemoSettings")
 
     func open(_ id: UUID) {
+        // Something just shared (and tapped on the widget) may still be waiting in the inbox.
+        if Library.shared.article(id: id) == nil { Library.shared.importInbox() }
         guard let article = Library.shared.article(id: id) else { return }
         if article.origin == .recommended {
             tab = .forYou

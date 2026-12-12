@@ -171,7 +171,9 @@ final class Library: ObservableObject {
             predicate: #Predicate { ($0.statusRaw == pendingRaw || $0.statusRaw == failedRaw) && $0.attempts < 3 },
             sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
         )
-        let waiting = (try? context.fetch(descriptor)) ?? []
+        // Things the owner saved come before For You picks, so slow or paywalled picks never hold them up.
+        let fetched = (try? context.fetch(descriptor)) ?? []
+        let waiting = fetched.filter { $0.origin != .recommended } + fetched.filter { $0.origin == .recommended }
         for article in waiting where article.modelContext != nil && (article.status == .pending || article.status == .failed) {
             await prepare(article)
         }
@@ -231,7 +233,23 @@ final class Library: ObservableObject {
 
     // MARK: Widgets and Spotlight
 
+    private var refreshTask: Task<Void, Never>?
+    private var lastIndexed: [String] = []
+
+    /// Updates widgets and Spotlight shortly after a change; several changes in a row (say, a batch of
+    /// shares being prepared) only do it once.
     func refreshOutside() {
+        refreshTask?.cancel()
+        refreshTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            self?.refreshOutsideNow()
+        }
+    }
+
+    func refreshOutsideNow() {
+        refreshTask?.cancel()
+        refreshTask = nil
         let savedRaw = Article.Origin.saved.rawValue
         var descriptor = FetchDescriptor<Article>(
             predicate: #Predicate { $0.readAt == nil && $0.originRaw == savedRaw },
@@ -249,6 +267,10 @@ final class Library: ObservableObject {
     }
 
     private func index(_ articles: [Article]) {
+        // Only tell Spotlight again when the list it knows about has actually changed.
+        let signature = articles.prefix(500).map { "\($0.id)|\($0.title)|\($0.excerpt ?? "")" }
+        guard signature != lastIndexed else { return }
+        lastIndexed = signature
         let items = articles.prefix(500).map { article -> CSSearchableItem in
             let attributes = CSSearchableItemAttributeSet(contentType: .text)
             attributes.title = article.title

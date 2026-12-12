@@ -27,6 +27,17 @@ struct ReaderView: View {
     @State private var restored = false
     @State private var showPage = false
     @State private var offeredPage = false
+    /// The article's paragraphs, unpacked once (not again every time a paragraph scrolls into view).
+    @State private var unpacked: (key: String, blocks: [Block])?
+
+    private var blocksKey: String {
+        "\(article.id)-\(article.statusRaw)-\(article.blockCount)-\(article.blocksData?.count ?? 0)"
+    }
+
+    private var blocks: [Block] {
+        if let unpacked, unpacked.key == blocksKey { return unpacked.blocks }
+        return article.blocks
+    }
 
     private var theme: ReaderTheme { ReaderTheme(rawValue: themeRaw) ?? .automatic }
 
@@ -53,6 +64,10 @@ struct ReaderView: View {
             AppearanceSheet(textSize: $textSize, themeRaw: $themeRaw)
                 .presentationDetents([.height(250)])
                 .presentationDragIndicator(.visible)
+        }
+        .task(id: blocksKey) {
+            let key = blocksKey
+            if unpacked?.key != key { unpacked = (key, article.blocks) }
         }
         .task(id: article.id) {
             if article.status == .pending {
@@ -84,7 +99,7 @@ struct ReaderView: View {
     // MARK: Reading
 
     private var content: some View {
-        let blocks = article.blocks
+        let blocks = self.blocks
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: textSize * 0.9) {
@@ -145,7 +160,7 @@ struct ReaderView: View {
                     .foregroundStyle(.secondary)
             }
             if let lead = article.leadImage.flatMap(URL.init(string:)),
-               !article.blocks.contains(where: { $0.t == .image }) {
+               !blocks.contains(where: { $0.t == .image }) {
                 CachedImage(url: lead) { Color.secondary.opacity(0.1).frame(height: 200) }
                     .aspectRatio(contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -236,10 +251,10 @@ struct ReaderView: View {
                         .aspectRatio(contentMode: .fit)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
-                ForEach(Array(article.blocks.enumerated()), id: \.offset) { _, block in
+                ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                     BlockView(block: block, textSize: textSize, theme: theme)
                 }
-                if article.blocks.isEmpty, let excerpt = article.excerpt {
+                if blocks.isEmpty, let excerpt = article.excerpt {
                     Text(excerpt)
                         .font(.system(size: textSize, design: .serif))
                         .lineSpacing(textSize * 0.45)

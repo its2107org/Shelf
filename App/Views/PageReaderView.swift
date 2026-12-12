@@ -127,6 +127,8 @@ struct PageCaptureWebView: UIViewRepresentable {
         private var loop: Task<Void, Never>?
         private var done = false
         private var checking = false
+        /// How much text the page had at the last full read, so an unchanged page isn't read again.
+        private var lastLength = -1
 
         init(url: URL, model: CaptureModel, onArticle: @escaping (ExtractedArticle, URL) -> Void) {
             self.url = url
@@ -138,8 +140,11 @@ struct PageCaptureWebView: UIViewRepresentable {
 
         func startChecking() {
             loop = Task { [weak self] in
+                var rounds = 0
                 while !Task.isCancelled {
-                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    // Every 2 seconds at first, then every 5 once the page has settled.
+                    try? await Task.sleep(nanoseconds: rounds < 6 ? 2_000_000_000 : 5_000_000_000)
+                    rounds += 1
                     await self?.check()
                 }
             }
@@ -163,6 +168,11 @@ struct PageCaptureWebView: UIViewRepresentable {
             defer { checking = false }
             // Judge by where the page actually is (an Apple News link ends up at the publisher).
             let pageURL = webView.url ?? url
+            // A quick look at how much text there is; only do the full (heavier) read when it changed.
+            if let length = try? await webView.evaluateJavaScript("document.body ? document.body.textContent.length : 0") as? Int {
+                if length == lastLength { return }
+                lastLength = length
+            }
             let script = BrowserReader.captureScript(Extractor.shared.pageScripts, url: pageURL.absoluteString)
             guard let json = try? await webView.evaluateJavaScript(script, in: nil, contentWorld: .defaultClient) as? String,
                   let article = try? JSONDecoder().decode(ExtractedArticle.self, from: Data(json.utf8)),
@@ -180,6 +190,7 @@ struct PageCaptureWebView: UIViewRepresentable {
 
         nonisolated func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             MainActor.assumeIsolated {
+                self.lastLength = -1
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 800_000_000)
                     await self.check()

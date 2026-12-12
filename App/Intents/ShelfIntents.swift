@@ -29,6 +29,7 @@ struct SaveLinkIntent: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let article = Library.shared.save(url: link)
         await Library.shared.prepare(article)
+        Library.shared.refreshOutsideNow()
         return .result(dialog: "Saved \"\(article.title)\" to Shelf.")
     }
 }
@@ -40,6 +41,7 @@ struct UnreadCountIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog {
         Library.shared.importInbox()
+        Library.shared.refreshOutsideNow()
         let count = SnapshotStore.read().unreadCount
         let dialog: IntentDialog = count == 0
             ? "You're all caught up."

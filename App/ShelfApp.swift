@@ -41,6 +41,7 @@ struct ShelfApp: App {
                     await Feedback.shared.send()
                 }
             case .background:
+                Library.shared.refreshOutsideNow()
                 Self.scheduleRefresh()
             default:
                 break
