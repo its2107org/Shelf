@@ -41,7 +41,7 @@ struct ShelfApp: App {
                     await Feedback.shared.send()
                 }
             case .background:
-                Library.shared.refreshOutsideNow()
+                Library.shared.flushRefreshOutside()
                 Self.scheduleRefresh()
             default:
                 break
@@ -52,6 +52,7 @@ struct ShelfApp: App {
             await Library.shared.sync()
             await Recommendations.shared.refresh(force: true)
             await Library.shared.processPending()
+            await MainActor.run { Library.shared.flushRefreshOutside() }
         }
     }
 

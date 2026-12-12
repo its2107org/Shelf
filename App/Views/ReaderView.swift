@@ -27,17 +27,11 @@ struct ReaderView: View {
     @State private var restored = false
     @State private var showPage = false
     @State private var offeredPage = false
-    /// The article's paragraphs, unpacked once (not again every time a paragraph scrolls into view).
-    @State private var unpacked: (key: String, blocks: [Block])?
+    /// The article's paragraphs, unpacked once (not again every time a paragraph scrolls into view),
+    /// and again only when the saved text really changes.
+    @State private var blockCache = BlockCache()
 
-    private var blocksKey: String {
-        "\(article.id)-\(article.statusRaw)-\(article.blockCount)-\(article.blocksData?.count ?? 0)"
-    }
-
-    private var blocks: [Block] {
-        if let unpacked, unpacked.key == blocksKey { return unpacked.blocks }
-        return article.blocks
-    }
+    private var blocks: [Block] { blockCache.blocks(for: article.blocksData) }
 
     private var theme: ReaderTheme { ReaderTheme(rawValue: themeRaw) ?? .automatic }
 
@@ -64,10 +58,6 @@ struct ReaderView: View {
             AppearanceSheet(textSize: $textSize, themeRaw: $themeRaw)
                 .presentationDetents([.height(250)])
                 .presentationDragIndicator(.visible)
-        }
-        .task(id: blocksKey) {
-            let key = blocksKey
-            if unpacked?.key != key { unpacked = (key, article.blocks) }
         }
         .task(id: article.id) {
             if article.status == .pending {
@@ -428,5 +418,20 @@ struct AppearanceSheet: View {
         case .sepia: return AnyShapeStyle(theme.background ?? .white)
         case .dark: return AnyShapeStyle(Color.black)
         }
+    }
+}
+
+/// Remembers an article's unpacked paragraphs. A plain class, so filling it never redraws the screen.
+final class BlockCache {
+    private var data: Data?
+    private var cached: [Block] = []
+    private var filled = false
+
+    func blocks(for data: Data?) -> [Block] {
+        if filled && data == self.data { return cached }
+        self.data = data
+        filled = true
+        cached = data.flatMap { try? JSONDecoder().decode([Block].self, from: $0) } ?? []
+        return cached
     }
 }

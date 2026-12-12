@@ -143,6 +143,7 @@ final class Library: ObservableObject {
             } else if let url, let existing = article(for: url), existing.id != item.id {
                 // Shared again: bring it to the top, and if it never came through in full, try again
                 // (the owner may have logged in since).
+                mergedIDs[item.id] = existing.id
                 existing.createdAt = item.createdAt
                 existing.readAt = nil
                 if existing.origin == .recommended { existing.origin = .saved }
@@ -234,7 +235,12 @@ final class Library: ObservableObject {
     // MARK: Widgets and Spotlight
 
     private var refreshTask: Task<Void, Never>?
-    private var lastIndexed: [String] = []
+    private struct SpotlightKey: Equatable {
+        let id: UUID, title: String, source: String, excerpt: String?, url: String?
+    }
+    private var lastIndexed: [SpotlightKey] = []
+    /// Shares of a link that was already saved are folded into the saved article: new ID → saved ID.
+    private(set) var mergedIDs: [UUID: UUID] = [:]
 
     /// Updates widgets and Spotlight shortly after a change; several changes in a row (say, a batch of
     /// shares being prepared) only do it once.
@@ -245,6 +251,13 @@ final class Library: ObservableObject {
             guard !Task.isCancelled else { return }
             self?.refreshOutsideNow()
         }
+    }
+
+    /// Writes a waiting widget/Spotlight update now (before reading the widget's data, or before iOS
+    /// suspends Shelf). Does nothing if nothing changed.
+    func flushRefreshOutside() {
+        guard refreshTask != nil else { return }
+        refreshOutsideNow()
     }
 
     func refreshOutsideNow() {
@@ -268,7 +281,9 @@ final class Library: ObservableObject {
 
     private func index(_ articles: [Article]) {
         // Only tell Spotlight again when the list it knows about has actually changed.
-        let signature = articles.prefix(500).map { "\($0.id)|\($0.title)|\($0.excerpt ?? "")" }
+        let signature = articles.prefix(500).map {
+            SpotlightKey(id: $0.id, title: $0.title, source: $0.sourceName, excerpt: $0.excerpt, url: $0.url?.absoluteString)
+        }
         guard signature != lastIndexed else { return }
         lastIndexed = signature
         let items = articles.prefix(500).map { article -> CSSearchableItem in

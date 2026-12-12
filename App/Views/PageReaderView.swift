@@ -127,8 +127,10 @@ struct PageCaptureWebView: UIViewRepresentable {
         private var loop: Task<Void, Never>?
         private var done = false
         private var checking = false
-        /// How much text the page had at the last full read, so an unchanged page isn't read again.
-        private var lastLength = -1
+        /// The page and its visible text length at the last successful full read, so an unchanged
+        /// page isn't read again (every fourth check reads it anyway).
+        private var lastFingerprint = ""
+        private var rounds = 0
 
         init(url: URL, model: CaptureModel, onArticle: @escaping (ExtractedArticle, URL) -> Void) {
             self.url = url
@@ -140,11 +142,11 @@ struct PageCaptureWebView: UIViewRepresentable {
 
         func startChecking() {
             loop = Task { [weak self] in
-                var rounds = 0
                 while !Task.isCancelled {
-                    // Every 2 seconds at first, then every 5 once the page has settled.
-                    try? await Task.sleep(nanoseconds: rounds < 6 ? 2_000_000_000 : 5_000_000_000)
-                    rounds += 1
+                    // Every 2 seconds at first (and after each page load), then every 5 once it has settled.
+                    let quick = (self?.rounds ?? 0) < 6
+                    try? await Task.sleep(nanoseconds: quick ? 2_000_000_000 : 5_000_000_000)
+                    self?.rounds += 1
                     await self?.check()
                 }
             }
@@ -168,15 +170,18 @@ struct PageCaptureWebView: UIViewRepresentable {
             defer { checking = false }
             // Judge by where the page actually is (an Apple News link ends up at the publisher).
             let pageURL = webView.url ?? url
-            // A quick look at how much text there is; only do the full (heavier) read when it changed.
-            if let length = try? await webView.evaluateJavaScript("document.body ? document.body.textContent.length : 0") as? Int {
-                if length == lastLength { return }
-                lastLength = length
+            // A quick look at how much visible text there is; only do the full (heavier) read when it
+            // changed, or every fourth check in case something was swapped for text of the same length.
+            var fingerprint = ""
+            if let length = try? await webView.evaluateJavaScript("document.body ? document.body.innerText.length : 0") as? Int {
+                fingerprint = "\(pageURL.absoluteString)#\(length)"
+                if fingerprint == lastFingerprint && rounds % 4 != 0 { return }
             }
             let script = BrowserReader.captureScript(Extractor.shared.pageScripts, url: pageURL.absoluteString)
             guard let json = try? await webView.evaluateJavaScript(script, in: nil, contentWorld: .defaultClient) as? String,
                   let article = try? JSONDecoder().decode(ExtractedArticle.self, from: Data(json.utf8)),
                   article.hasReadableText else { return }
+            lastFingerprint = fingerprint
             if model.latest == nil || article.wordCount >= (model.latest?.wordCount ?? 0) {
                 model.latest = article
                 model.latestURL = pageURL
@@ -190,7 +195,8 @@ struct PageCaptureWebView: UIViewRepresentable {
 
         nonisolated func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             MainActor.assumeIsolated {
-                self.lastLength = -1
+                self.lastFingerprint = ""
+                self.rounds = 0
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 800_000_000)
                     await self.check()

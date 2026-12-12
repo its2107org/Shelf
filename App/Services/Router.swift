@@ -13,9 +13,11 @@ final class Router: ObservableObject {
     @Published var forYouPath: [UUID] = []
     @Published var showSettings = ProcessInfo.processInfo.arguments.contains("-ShelfDemoSettings")
 
-    func open(_ id: UUID) {
-        // Something just shared (and tapped on the widget) may still be waiting in the inbox.
-        if Library.shared.article(id: id) == nil { Library.shared.importInbox() }
+    func open(_ requested: UUID) {
+        // Something just shared (and tapped on the widget) may still be waiting in the inbox, and a
+        // link shared again is folded into the article already saved.
+        if Library.shared.article(id: requested) == nil { Library.shared.importInbox() }
+        let id = Library.shared.mergedIDs[requested] ?? requested
         guard let article = Library.shared.article(id: id) else { return }
         if article.origin == .recommended {
             tab = .forYou
@@ -27,6 +29,7 @@ final class Router: ObservableObject {
     }
 
     func openNextUnread() {
+        Library.shared.flushRefreshOutside()
         if let next = SnapshotStore.read().next {
             open(next.id)
         } else {
