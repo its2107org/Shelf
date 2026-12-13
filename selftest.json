@@ -1,0 +1,140 @@
+[
+  {
+    "firstText" : "Three days of national mourning have been declared starting from 13 December. There are fears that the death toll will rise further.",
+    "images" : 0,
+    "ms" : 6646,
+    "ok" : true,
+    "paragraphs" : 36,
+    "site" : "BBC News",
+    "title" : "Serbia explosion: Blast at Prva Iskra explosives factory kills 11 and injures more than 1,700",
+    "url" : "https:\/\/www.bbc.co.uk\/news\/articles\/c6vg2xje8mz2o?at_medium=RSS&at_campaign=rss",
+    "words" : 901
+  },
+  {
+    "firstText" : "Nick Frost got his first tattoo at 20. It didn’t mean much – a generic Celtic sun on his right shoulder – and it didn’t go well. He fainted almost instantly (“p",
+    "images" : 9,
+    "ms" : 2160,
+    "ok" : true,
+    "paragraphs" : 41,
+    "site" : "the Guardian",
+    "title" : "‘I needed to work out why I was so unhappy and lost’: Nick Frost on defeating his demons to become Harry Potter’s new Hagrid",
+    "url" : "https:\/\/www.theguardian.com\/culture\/2026\/dec\/12\/nick-frost-interview-harry-potter-hbo-hagrid",
+    "words" : 3567
+  },
+  {
+    "firstText" : "Advertisement",
+    "images" : 1,
+    "ms" : 38140,
+    "ok" : true,
+    "paragraphs" : 22,
+    "partial" : true,
+    "title" : "‘Who Will Be Next?’ Race for President Is the Most Wide Open in Generations",
+    "url" : "https:\/\/www.nytimes.com\/2026\/12\/12\/us\/politics\/who-will-be-next-race-for-president-is-the-most-wide-open-in-generations.html",
+    "words" : 530
+  },
+  {
+    "firstText" : "People console each other during a protest outside the Milwaukee Islamic Dawah Center in Milwaukee, Saturday, Dec. 12, 2026, after a shooting the previous day. ",
+    "images" : 1,
+    "ms" : 1982,
+    "ok" : true,
+    "paragraphs" : 36,
+    "site" : "NPR",
+    "title" : "Milwaukee mosque leaders praise sacrifice of man killed by gunman",
+    "url" : "https:\/\/www.npr.org\/2026\/12\/12\/g-s1-159087\/milwaukee-mosque-victim-gunman",
+    "words" : 1152
+  },
+  {
+    "error" : "badResponse",
+    "ms" : 20811,
+    "ok" : false,
+    "url" : "https:\/\/www.wsj.com\/articles\/palestinians-flock-back-to-northern-gaza-on-foot-after-hostage-release-breakthrough-3f60e2db"
+  },
+  {
+    "error" : "badResponse",
+    "ms" : 23574,
+    "ok" : false,
+    "url" : "https:\/\/www.ft.com\/content\/ed09fb88-32de-4cb7-b21b-5bcb855ac369?syn-25a6b1a6=1"
+  },
+  {
+    "error" : "badResponse",
+    "ms" : 20022,
+    "ok" : false,
+    "url" : "https:\/\/www.economist.com\/finance-and-economics\/2026\/12\/10\/war-or-no-war-abu-dhabi-wants-to-be-the-capital-of-capital"
+  },
+  {
+    "firstText" : "Vladimir Putin on Dec. 11.Photographer: Mikhail Metzel\/Sputnik\/AFP\/Getty Images",
+    "images" : 0,
+    "ms" : 21768,
+    "ok" : true,
+    "paragraphs" : 4,
+    "partial" : true,
+    "site" : "Bloomberg.com",
+    "title" : "Trump Says Putin Will ‘Zoom’ Into G20, Sidelines Zelenskyy",
+    "url" : "https:\/\/www.bloomberg.com\/news\/articles\/2026-12-13\/trump-says-putin-will-zoom-into-g20-sidelines-zelenskyy",
+    "words" : 68
+  },
+  {
+    "firstText" : "The 7LIVEDeveloping stories we're following",
+    "images" : 14,
+    "ms" : 520,
+    "ok" : true,
+    "paragraphs" : 54,
+    "site" : "The Washington Post",
+    "title" : "Zelensky addresses relationship with Trump amid tensions over war with Russia",
+    "url" : "https:\/\/www.washingtonpost.com\/world\/2026\/12\/12\/zelensky-addresses-relationship-with-trump-amid-russia-war-tensions\/",
+    "words" : 1872
+  },
+  {
+    "firstText" : "3:34AM",
+    "images" : 36,
+    "ms" : 1161,
+    "ok" : true,
+    "paragraphs" : 236,
+    "site" : "The Telegraph",
+    "title" : "Anthony Joshua outboxes Tyson Fury as decade of rivalry ends in anti-climax",
+    "url" : "https:\/\/www.telegraph.co.uk\/boxing\/2026\/12\/11\/tyson-fury-vs-anthony-joshua-live-updates-cardiff-fight\/",
+    "words" : 5041
+  },
+  {
+    "firstText" : "US President Donald Trump and China's president Xi Jinping pose for a photo during a bilateral meeting in Kylin Villa on the sidelines of the Asia-Pacific Econo",
+    "images" : 0,
+    "ms" : 688,
+    "ok" : true,
+    "paragraphs" : 16,
+    "site" : "CNBC",
+    "title" : "Trump expected to sign Vietnam trade deal and meet China's Xi at G20 summit",
+    "url" : "https:\/\/www.cnbc.com\/2026\/12\/12\/trump-expected-to-sign-vietnam-trade-deal-meet-xi-at-g20-summit.html",
+    "words" : 540
+  },
+  {
+    "firstText" : "just setting up my twttr",
+    "images" : 0,
+    "ms" : 450,
+    "ok" : false,
+    "paragraphs" : 1,
+    "site" : "X",
+    "title" : "just setting up my twttr",
+    "url" : "https:\/\/x.com\/jack\/status\/20",
+    "words" : 5
+  },
+  {
+    "firstText" : "July 2023",
+    "images" : 0,
+    "ms" : 467,
+    "ok" : true,
+    "paragraphs" : 263,
+    "title" : "How to Do Great Work",
+    "url" : "https:\/\/paulgraham.com\/greatwork.html",
+    "words" : 11822
+  },
+  {
+    "firstText" : "A bookcase also called a bookshelf, is a piece of furniture with horizontal shelves, often in a cabinet, used to store books or other printed materials. Bookcas",
+    "images" : 16,
+    "ms" : 665,
+    "ok" : true,
+    "paragraphs" : 30,
+    "title" : "Bookcase - Wikipedia",
+    "url" : "https:\/\/en.wikipedia.org\/wiki\/Bookcase",
+    "words" : 2517
+  }
+]
