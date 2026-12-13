@@ -59,6 +59,16 @@ final class Feedback: ObservableObject {
         Task { await send() }
     }
 
+    func updateURL(from old: String, to new: String, title: String, site: String) {
+        guard old != new, events.contains(where: { $0.url == old }) else { return }
+        for index in events.indices where events[index].url == old {
+            events[index].url = new
+            if !title.isEmpty { events[index].title = title }
+            if !site.isEmpty { events[index].site = site }
+        }
+        persist()
+    }
+
     private func persist() {
         dirty = true
         if let data = try? JSONEncoder.iso.encode(events) {
@@ -127,6 +137,7 @@ final class Feedback: ObservableObject {
 
     /// Writes the whole list to the private project (it's small), replacing the old copy.
     func send() async {
+        guard NetworkMonitor.shared.isOnline else { return }
         // His subscribed sites go too (names only), so picks can favour what he can read in full.
         let sites = SubscribedSites.all
         let sitesChanged = sites != (UserDefaults.standard.stringArray(forKey: "feedbackSites") ?? [])
@@ -174,8 +185,12 @@ final class Feedback: ObservableObject {
         }
     }
 
+    func flushQueueIfNeeded() async {
+        if queueDirty { await sendQueue() }
+    }
+
     private func sendQueue() async {
-        guard queueDirty, !queueSending,
+        guard NetworkMonitor.shared.isOnline, queueDirty, !queueSending,
               let keyData = SharedVault.read(service: Self.vault, account: "key") else { return }
         let key = String(decoding: keyData, as: UTF8.self)
         let lists = Library.shared.readingQueue()

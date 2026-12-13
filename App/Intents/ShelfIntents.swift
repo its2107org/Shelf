@@ -28,7 +28,7 @@ struct SaveLinkIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let article = Library.shared.save(url: link)
-        await Library.shared.prepare(article)
+        await Library.shared.prepare(article, priority: .high)
         Library.shared.flushRefreshOutside()
         return .result(dialog: "Saved \"\(article.title)\" to Shelf.")
     }

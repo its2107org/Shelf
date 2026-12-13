@@ -145,8 +145,21 @@ function shelfParseFragment(html) {
   return d.body;
 }
 
+function shelfCanonical(doc, base) {
+  var links = doc.getElementsByTagName("link");
+  for (var i = 0; i < links.length; i++) {
+    var rel = (links[i].getAttribute("rel") || "").toLowerCase().trim().split(/\s+/);
+    if (rel.indexOf("canonical") !== -1) {
+      var href = shelfResolve(links[i].getAttribute("href"), base);
+      if (href) return href;
+    }
+  }
+  return null;
+}
+
 function shelfExtract(doc, url) {
-  var result = { title: null, byline: null, siteName: null, excerpt: null, leadImage: null, blocks: [] };
+  var result = { title: null, byline: null, siteName: null, excerpt: null, leadImage: null, resolvedURL: null, blocks: [] };
+  result.resolvedURL = shelfCanonical(doc, url);
   result.leadImage = shelfResolve(shelfMeta(doc, ["og:image", "twitter:image", "twitter:image:src"]), url);
   result.siteName = shelfMeta(doc, ["og:site_name", "application-name"]);
   var metaTitle = shelfMeta(doc, ["og:title", "twitter:title"]);

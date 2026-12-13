@@ -23,7 +23,7 @@ final class BrowserReader: NSObject, WKNavigationDelegate {
     private var busy = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
-    func read(_ url: URL, script: String) async -> String? {
+    func read(_ url: URL, script: String) async -> (json: String, url: URL)? {
         if busy { await withCheckedContinuation { waiters.append($0) } } else { busy = true }
         defer { if waiters.isEmpty { busy = false } else { waiters.removeFirst().resume() } }
 
@@ -43,7 +43,7 @@ final class BrowserReader: NSObject, WKNavigationDelegate {
         guard loaded else { return nil }
         // Pages often fill in after loading, and "checking you're human" screens move on by
         // themselves after a few seconds, so look a few times and keep the fullest result.
-        var best: (json: String, words: Int)?
+        var best: (json: String, url: URL, words: Int)?
         // Subscription sites can take a while to confirm a login ("checking your access"), so
         // give them longer before settling for the preview.
         let tries = url.isPaywalledSite ? 12 : 5
@@ -53,11 +53,11 @@ final class BrowserReader: NSObject, WKNavigationDelegate {
             guard let json = try? await view.evaluateJavaScript(Self.captureScript(script, url: pageURL.absoluteString), in: nil, contentWorld: .defaultClient) as? String,
                   let article = try? JSONDecoder().decode(ExtractedArticle.self, from: Data(json.utf8)) else { continue }
             if article.hasReadableText, article.wordCount > (best?.words ?? -1) {
-                best = (json, article.wordCount)
+                best = (json, pageURL, article.wordCount)
             }
             if article.isComplete(for: pageURL) { break }
         }
-        return best?.json
+        return best.map { ($0.json, $0.url) }
     }
 
     private func makeView() -> WKWebView {

@@ -17,7 +17,17 @@ enum ExtractorError: Error {
 final class Extractor: NSObject {
     static let shared = Extractor()
 
-    private static let userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
+    enum Priority: Sendable {
+        case high
+        case normal
+    }
+
+    private enum PageFetch {
+        case html(String, finalURL: URL)
+        case browserFallback(Error)
+    }
+
+    nonisolated private static let userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
 
     private lazy var scripts: String = {
         let bundle = Bundle(for: Extractor.self)
@@ -33,15 +43,16 @@ final class Extractor: NSObject {
     private var currentNavigation: WKNavigation?
     private var loadGeneration = 0
     private var busy = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var highWaiters: [CheckedContinuation<Void, Never>] = []
+    private var normalWaiters: [CheckedContinuation<Void, Never>] = []
 
     /// Set by the app (not the Share card) to read stubborn pages in a full hidden browser.
-    static var browser: ((URL, String) async -> String?)?
+    static var browser: ((URL, String) async -> (json: String, url: URL)?)?
 
     /// Optional view to host the hidden web view in (keeps WebKit from pausing it).
     weak var hostView: UIView?
 
-    private lazy var session: URLSession = {
+    nonisolated private static let session: URLSession = {
         let config = URLSessionConfiguration.default
         SubscribedSites.loadCookies(into: HTTPCookieStorage.shared)
         config.httpCookieStorage = HTTPCookieStorage.shared
@@ -57,51 +68,63 @@ final class Extractor: NSObject {
 
     // MARK: Public
 
-    /// Fetches a link and extracts it. Posts on X use X's public embed, which needs no login.
-    func fetchAndExtract(_ url: URL) async throws -> ExtractedArticle {
+    /// Fetches a link off the main actor and extracts it. Posts on X use X's public embed, which needs no login.
+    nonisolated func fetchAndExtract(_ url: URL, priority: Priority = .normal) async throws -> ExtractedArticle {
         if url.isPost {
-            return try await extractPost(url)
+            return try await extractPost(url, priority: priority)
         }
         // Apple News shares its own short links; read the publisher's original page instead.
-        if url.shelfHostName == "apple.news", let original = await originalOfAppleNewsLink(url) {
-            return try await fetchAndExtract(original)
+        var target = url
+        if target.shelfHostName == "apple.news", let original = await Self.originalOfAppleNewsLink(target) {
+            target = original
+            if target.isPost {
+                return try await extractPost(target, priority: priority)
+            }
         }
+        switch try await Self.fetchPage(target) {
+        case .browserFallback(let error):
+            // Slow/picky server or sites (like NYT) that turn away non-browsers: try the hidden browser.
+            return try await viaBrowser(target, fallbackURL: target, otherwise: error)
+        case .html(let html, let finalURL):
+            var article = try await extract(html: html, url: finalURL, priority: priority)
+            let resolved = URL.resolveCanonical(candidate: article.resolvedURL, finalURL: finalURL, fallback: target)
+            article.resolvedURL = resolved.absoluteString
+            if article.isComplete(for: resolved) { return article }
+            // Only a teaser (or nothing) came through. The full text may need the page's own scripts,
+            // or the owner's sign-in, so try the full hidden browser, and keep whichever got more.
+            if let fuller = try? await viaBrowser(target, fallbackURL: target, otherwise: ExtractorError.notReadable),
+               fuller.wordCount > article.wordCount {
+                article = fuller
+            }
+            // A "checking you're human" screen: the article is there, Shelf just couldn't get past it.
+            if article.isBotCheck { throw ExtractorError.badResponse }
+            guard article.hasReadableText else { throw ExtractorError.notReadable }
+            let checkURL = article.resolvedURL.flatMap(URL.init(string:)) ?? resolved
+            article.partial = !article.isComplete(for: checkURL)
+            return article
+        }
+    }
+
+    /// Downloads HTML and decodes it off `@MainActor` so multiple articles can fetch in parallel.
+    nonisolated private static func fetchPage(_ url: URL) async throws -> PageFetch {
         let data: Data, response: URLResponse
         do {
             (data, response) = try await session.data(from: url)
         } catch let error as URLError where error.code == .timedOut || error.code == .networkConnectionLost || error.code == .secureConnectionFailed {
-            // Slow or picky server: a real browser sometimes gets through where the quick way stalls.
-            var article = try await viaBrowser(url, otherwise: error)
-            article.partial = !article.isComplete(for: url)
-            return article
+            return .browserFallback(error)
         }
         guard let http = response as? HTTPURLResponse, (200..<400).contains(http.statusCode) else {
-            // Some sites (the New York Times, for one) turn away anything that isn't a real browser.
-            var article = try await viaBrowser(url, otherwise: ExtractorError.badResponse)
-            article.partial = !article.isComplete(for: url)
-            return article
+            return .browserFallback(ExtractorError.badResponse)
         }
         if let mime = http.mimeType, !mime.contains("html") && !mime.contains("xml") {
             throw ExtractorError.notReadable
         }
         let html = Self.decode(data, encodingName: http.textEncodingName)
-        var article = try await extract(html: html, url: http.url ?? url)
-        if article.isComplete(for: url) { return article }
-        // Only a teaser (or nothing) came through. The full text may need the page's own scripts,
-        // or the owner's sign-in, so try the full hidden browser, and keep whichever got more.
-        if let fuller = try? await viaBrowser(url, otherwise: ExtractorError.notReadable),
-           fuller.wordCount > article.wordCount {
-            article = fuller
-        }
-        // A "checking you're human" screen: the article is there, Shelf just couldn't get past it.
-        if article.isBotCheck { throw ExtractorError.badResponse }
-        guard article.hasReadableText else { throw ExtractorError.notReadable }
-        article.partial = !article.isComplete(for: url)
-        return article
+        return .html(html, finalURL: http.url ?? url)
     }
 
     /// Apple News links lead to a small page that forwards to the publisher's own article.
-    private func originalOfAppleNewsLink(_ url: URL) async -> URL? {
+    nonisolated private static func originalOfAppleNewsLink(_ url: URL) async -> URL? {
         guard let (data, _) = try? await session.data(from: url) else { return nil }
         let html = String(decoding: data, as: UTF8.self)
         let patterns = [#"redirectToUrlAfterTimeout\("(https?://[^"]+)""#, #"<a[^>]+href="(https?://(?!apple\.news)[^"]+)""#]
@@ -120,10 +143,13 @@ final class Extractor: NSObject {
 
     /// Opens the page in a real, hidden browser (signed in to the owner's subscribed sites) and reads it
     /// once loaded. Slower, so only used when the quick way doesn't work. Not used in the Share card.
-    private func viaBrowser(_ url: URL, otherwise error: Error) async throws -> ExtractedArticle {
-        guard let browser = Extractor.browser, let json = await browser(url, scripts) else { throw error }
-        let article = try JSONDecoder().decode(ExtractedArticle.self, from: Data(json.utf8))
+    private func viaBrowser(_ url: URL, fallbackURL: URL, otherwise error: Error) async throws -> ExtractedArticle {
+        guard let browser = Extractor.browser, let (json, pageURL) = await browser(url, scripts) else { throw error }
+        var article = try JSONDecoder().decode(ExtractedArticle.self, from: Data(json.utf8))
         guard article.hasReadableText else { throw error }
+        let resolved = URL.resolveCanonical(candidate: article.resolvedURL, finalURL: pageURL, fallback: fallbackURL)
+        article.resolvedURL = resolved.absoluteString
+        article.partial = !article.isComplete(for: resolved)
         return article
     }
 
@@ -131,8 +157,13 @@ final class Extractor: NSObject {
     var pageScripts: String { scripts }
 
     /// Extracts an already-downloaded page (for example, one captured from Safari).
-    func extract(html: String, url: URL) async throws -> ExtractedArticle {
-        let json = try await runInPage(html: html, baseURL: url, expression: "shelfExtract(document, \(Self.jsString(url.absoluteString)))")
+    func extract(html: String, url: URL, priority: Priority = .normal) async throws -> ExtractedArticle {
+        let json = try await runInPage(
+            html: html,
+            baseURL: url,
+            expression: "shelfExtract(document, \(Self.jsString(url.absoluteString)))",
+            priority: priority
+        )
         return try JSONDecoder().decode(ExtractedArticle.self, from: Data(json.utf8))
     }
 
@@ -143,29 +174,36 @@ final class Extractor: NSObject {
         var html: String
     }
 
-    private func extractPost(_ url: URL) async throws -> ExtractedArticle {
+    nonisolated private func extractPost(_ url: URL, priority: Priority) async throws -> ExtractedArticle {
         var components = URLComponents(string: "https://publish.twitter.com/oembed")!
         components.queryItems = [
             URLQueryItem(name: "url", value: url.absoluteString),
             URLQueryItem(name: "omit_script", value: "true"),
             URLQueryItem(name: "dnt", value: "true")
         ]
-        let (data, response) = try await session.data(from: components.url!)
+        let (data, response) = try await Self.session.data(from: components.url!)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw ExtractorError.badResponse }
         let embed = try JSONDecoder().decode(OEmbed.self, from: data)
         let author = embed.author_name ?? "X"
+        var article = try await parsePost(html: embed.html, author: author, priority: priority)
+        article.resolvedURL = url.strippingTrackingParameters.absoluteString
+        return article
+    }
+
+    private func parsePost(html: String, author: String, priority: Priority) async throws -> ExtractedArticle {
         let json = try await runInPage(
             html: "<html><body></body></html>",
             baseURL: URL(string: "https://x.com/")!,
-            expression: "shelfPost(\(Self.jsString(embed.html)), \(Self.jsString(author)))"
+            expression: "shelfPost(\(Self.jsString(html)), \(Self.jsString(author)))",
+            priority: priority
         )
         return try JSONDecoder().decode(ExtractedArticle.self, from: Data(json.utf8))
     }
 
     // MARK: Web view plumbing
 
-    private func runInPage(html: String, baseURL: URL, expression: String) async throws -> String {
-        await acquire()
+    private func runInPage(html: String, baseURL: URL, expression: String, priority: Priority) async throws -> String {
+        await acquire(priority: priority)
         defer { release() }
 
         do {
@@ -196,7 +234,7 @@ final class Extractor: NSObject {
             discardWebView()
             throw error
         }
-        let result = try await webView.evaluateJavaScript(scripts + "\n;\n" + expression)
+        let result = try await webView.evaluateJavaScript(expression, in: nil, contentWorld: .defaultClient)
         guard let json = result as? String else { throw ExtractorError.notReadable }
         return json
     }
@@ -222,6 +260,9 @@ final class Extractor: NSObject {
         config.defaultWebpagePreferences.allowsContentJavaScript = false
         config.suppressesIncrementalRendering = true
         if let ruleList { config.userContentController.add(ruleList) }
+        // Attach Readability + ShelfExtract once so each article only evaluates the 1-line extract call.
+        let userScript = WKUserScript(source: scripts, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient)
+        config.userContentController.addUserScript(userScript)
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 600), configuration: config)
         view.navigationDelegate = self
         view.isUserInteractionEnabled = false
@@ -234,13 +275,24 @@ final class Extractor: NSObject {
         return view
     }
 
-    private func acquire() async {
+    private func acquire(priority: Priority) async {
         if !busy { busy = true; return }
-        await withCheckedContinuation { waiters.append($0) }
+        await withCheckedContinuation { continuation in
+            switch priority {
+            case .high: highWaiters.append(continuation)
+            case .normal: normalWaiters.append(continuation)
+            }
+        }
     }
 
     private func release() {
-        if waiters.isEmpty { busy = false } else { waiters.removeFirst().resume() }
+        if !highWaiters.isEmpty {
+            highWaiters.removeFirst().resume()
+        } else if !normalWaiters.isEmpty {
+            normalWaiters.removeFirst().resume()
+        } else {
+            busy = false
+        }
     }
 
     private func finishLoad(_ error: Error?) {
@@ -251,13 +303,13 @@ final class Extractor: NSObject {
 
     // MARK: Helpers
 
-    static func jsString(_ value: String) -> String {
+    nonisolated static func jsString(_ value: String) -> String {
         let data = (try? JSONSerialization.data(withJSONObject: [value])) ?? Data("[\"\"]".utf8)
         let array = String(decoding: data, as: UTF8.self)
         return String(array.dropFirst().dropLast())
     }
 
-    static func decode(_ data: Data, encodingName: String?) -> String {
+    nonisolated static func decode(_ data: Data, encodingName: String?) -> String {
         if let name = encodingName {
             let cf = CFStringConvertIANACharSetNameToEncoding(name as CFString)
             if cf != kCFStringEncodingInvalidId {

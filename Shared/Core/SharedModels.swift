@@ -27,6 +27,8 @@ struct ExtractedArticle: Codable {
     var blocks: [Block]
     /// True when only the start of a subscriber-only article came through.
     var partial: Bool?
+    /// Canonical or post-redirect URL of the article, stripped of tracking parameters.
+    var resolvedURL: String?
 
     var wordCount: Int {
         blocks.reduce(0) { total, block in
@@ -159,5 +161,44 @@ extension URL {
     var isPost: Bool {
         let host = shelfHostName
         return (host == "x.com" || host == "twitter.com") && path.contains("/status/")
+    }
+
+    private static let trackingParamPrefixes = [
+        "utm_", "mc_", "fb_", "oly_", "vero_", "mkt_", "hsa_", "itm_", "pk_", "mtm_", "ns_", "at_", "guce_", "_hs", "ga_"
+    ]
+    private static let trackingParamNames: Set<String> = [
+        "fbclid", "gclid", "gbraid", "wbraid", "dclid", "msclkid", "yclid", "twclid", "ttclid",
+        "li_fat_id", "igshid", "igsh", "si", "ref_src", "ref_url", "ncid", "ocid", "smid", "smtyp",
+        "taid", "guccounter", "cmpid", "mbid", "ved", "usg", "ck_subscriber_id", "ecid", "s_cid",
+        "trk", "trkcampaign", "trackingid", "refid"
+    ]
+
+    /// Returns this URL with common analytics and tracking query parameters removed.
+    var strippingTrackingParameters: URL {
+        guard var components = URLComponents(url: self, resolvingAgainstBaseURL: true),
+              let items = components.queryItems, !items.isEmpty else { return self }
+        let kept = items.filter { item in
+            let name = item.name.lowercased()
+            if URL.trackingParamNames.contains(name) { return false }
+            return !URL.trackingParamPrefixes.contains(where: { name.hasPrefix($0) })
+        }
+        guard kept.count != items.count else { return self }
+        components.queryItems = kept.isEmpty ? nil : kept
+        return components.url ?? self
+    }
+
+    /// Picks the best canonical URL: same-host `<link rel="canonical">` > final post-redirect URL > fallback,
+    /// stripped of tracking query parameters.
+    static func resolveCanonical(candidate: String?, finalURL: URL?, fallback: URL) -> URL {
+        let base = finalURL ?? fallback
+        if let candidate,
+           let canonical = URL(string: candidate),
+           let scheme = canonical.scheme?.lowercased(), scheme == "http" || scheme == "https",
+           !canonical.shelfHostName.isEmpty,
+           canonical.shelfHostName.lowercased() == base.shelfHostName.lowercased(),
+           !(base.path.count > 1 && (canonical.path.isEmpty || canonical.path == "/")) {
+            return canonical.strippingTrackingParameters
+        }
+        return base.strippingTrackingParameters
     }
 }

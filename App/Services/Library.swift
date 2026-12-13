@@ -16,6 +16,8 @@ final class Library: ObservableObject {
 
     @Published private(set) var isWorking = false
     private var processing = false
+    /// Asked to process again while already busy (say, the connection came back mid-batch).
+    private var rerunRequested = false
     private var inFlight = Set<UUID>()
 
     private init() {
@@ -161,10 +163,18 @@ final class Library: ObservableObject {
     }
 
     func processPending() async {
-        guard !processing else { return }
+        guard NetworkMonitor.shared.isOnline else { return }
+        guard !processing else { rerunRequested = true; return }
         processing = true
         isWorking = true
-        defer { processing = false; isWorking = false }
+        defer {
+            processing = false
+            isWorking = false
+            if rerunRequested {
+                rerunRequested = false
+                Task { await self.processPending() }
+            }
+        }
 
         let pendingRaw = Article.Status.pending.rawValue
         let failedRaw = Article.Status.failed.rawValue
@@ -175,20 +185,57 @@ final class Library: ObservableObject {
         // Things the owner saved come before For You picks, so slow or paywalled picks never hold them up.
         let fetched = (try? context.fetch(descriptor)) ?? []
         let waiting = fetched.filter { $0.origin != .recommended } + fetched.filter { $0.origin == .recommended }
-        for article in waiting where article.modelContext != nil && (article.status == .pending || article.status == .failed) {
-            await prepare(article)
+        guard !waiting.isEmpty else { return }
+
+        let maxConcurrent = 5
+        var nextIndex = 0
+        await withTaskGroup(of: Void.self) { group in
+            func enqueueNext() {
+                while nextIndex < waiting.count {
+                    let article = waiting[nextIndex]
+                    nextIndex += 1
+                    guard article.modelContext != nil,
+                          article.status == .pending || article.status == .failed else { continue }
+                    let id = article.id
+                    group.addTask { @MainActor [weak self] in
+                        guard let self, let current = self.article(id: id) else { return }
+                        await self.prepare(current, priority: .normal)
+                    }
+                    return
+                }
+            }
+            for _ in 0..<min(maxConcurrent, waiting.count) {
+                enqueueNext()
+            }
+            while await group.next() != nil {
+                guard NetworkMonitor.shared.isOnline else { break }
+                enqueueNext()
+            }
         }
     }
 
-    func prepare(_ article: Article) async {
-        guard let url = article.url, inFlight.insert(article.id).inserted else { return }
-        defer { inFlight.remove(article.id) }
-        article.attempts += 1
+    private static func isOfflineError(_ error: Error) -> Bool {
+        guard let urlError = error as? URLError else { return false }
+        return urlError.code == .notConnectedToInternet
+            || urlError.code == .networkConnectionLost
+            || urlError.code == .dataNotAllowed
+    }
+
+    func prepare(_ article: Article, priority: Extractor.Priority = .normal) async {
+        guard NetworkMonitor.shared.isOnline else { return }
+        let articleID = article.id
+        guard let url = article.url, inFlight.insert(articleID).inserted else { return }
+        defer { inFlight.remove(articleID) }
         do {
-            let extracted = try await Extractor.shared.fetchAndExtract(url)
+            let extracted = try await Extractor.shared.fetchAndExtract(url, priority: priority)
             guard article.modelContext != nil else { return }
+            article.attempts += 1
             // Picked up in full from the page meanwhile: keep that.
-            if article.status == .ready && !article.isPartial { return }
+            if article.status == .ready && !article.isPartial {
+                try? context.save()
+                refreshOutside()
+                return
+            }
             // Already holding more text (say, from Safari) than this fetch got: keep it.
             if article.blockCount > 0 && extracted.wordCount < article.wordCount {
                 article.status = .ready
@@ -203,9 +250,22 @@ final class Library: ObservableObject {
             }
             ImageCache.shared.prefetch(([extracted.leadImage] + extracted.blocks.map(\.src)).compactMap { $0 }.prefix(12).compactMap(URL.init(string:)))
         } catch ExtractorError.notReadable where article.blockCount == 0 && !url.isPaywalledSite {
+            guard article.modelContext != nil else { return }
+            article.attempts += 1
             article.status = .linkOnly
         } catch {
             guard article.modelContext != nil, !(article.status == .ready && !article.isPartial) else { return }
+            if error is CancellationError || (error as? URLError)?.code == .cancelled { return }
+            if Self.isOfflineError(error) {
+                // Offline: never count against retry limit or mark failed; keep waiting for connection.
+                if article.blockCount == 0 {
+                    article.status = .pending
+                    article.attempts = min(article.attempts, 2)
+                    try? context.save()
+                }
+                return
+            }
+            article.attempts += 1
             // Keep a teaser readable rather than hiding it behind an error.
             article.status = article.blockCount > 0 ? .ready : .failed
         }
@@ -229,7 +289,7 @@ final class Library: ObservableObject {
     func retry(_ article: Article) async {
         article.attempts = 0
         if article.blockCount == 0 { article.status = .pending }
-        await prepare(article)
+        await prepare(article, priority: .high)
     }
 
     // MARK: Widgets and Spotlight

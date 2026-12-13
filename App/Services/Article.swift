@@ -83,9 +83,10 @@ final class Article {
         return url?.shelfHostName ?? "Note"
     }
 
+    @MainActor
     var metaLine: String {
         switch status {
-        case .pending: return "Getting it ready…"
+        case .pending: return NetworkMonitor.shared.isOnline ? "Getting it ready…" : "Waiting for connection…"
         case .failed: return "Couldn't get the text · tap to open"
         case .linkOnly: return url?.isPost == true ? "Post" : "Link"
         case .ready:

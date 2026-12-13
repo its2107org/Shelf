@@ -58,8 +58,8 @@ final class ShareViewController: UIViewController {
         } else if let url = shared.url {
             let started = Date()
             let extracted: ExtractedArticle? = await withTaskGroup(of: ExtractedArticle?.self) { group in
-                group.addTask { @MainActor in
-                    try? await Extractor.shared.fetchAndExtract(url)
+                group.addTask {
+                    try? await Extractor.shared.fetchAndExtract(url, priority: .high)
                 }
                 group.addTask {
                     try? await Task.sleep(nanoseconds: 3_500_000_000)

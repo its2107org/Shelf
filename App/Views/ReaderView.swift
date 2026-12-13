@@ -19,6 +19,7 @@ struct ReaderView: View {
     @Bindable var article: Article
     @EnvironmentObject private var library: Library
     @StateObject private var speaker = Speaker.shared
+    @ObservedObject private var network = NetworkMonitor.shared
 
     @AppStorage("readerTextSize") private var textSize: Double = 19
     @AppStorage("readerTheme") private var themeRaw: String = ReaderTheme.automatic.rawValue
@@ -61,7 +62,7 @@ struct ReaderView: View {
         }
         .task(id: article.id) {
             if article.status == .pending {
-                await library.prepare(article)
+                await library.prepare(article, priority: .high)
             }
             openPageIfNeeded()
         }
@@ -219,10 +220,19 @@ struct ReaderView: View {
 
     private var waiting: some View {
         VStack(spacing: 16) {
-            ProgressView()
-            Text("Getting the article ready…")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            if network.isOnline {
+                ProgressView()
+                Text("Getting the article ready…")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            } else {
+                Image(systemName: "wifi.slash")
+                    .font(.title2)
+                    .foregroundStyle(.secondary)
+                Text("Waiting for connection…")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -310,6 +320,7 @@ struct ReaderView: View {
     }
 
     private func saveProgress() {
+        guard article.modelContext != nil else { return }
         if furthest > article.progressIndex {
             article.progressIndex = furthest
             try? library.context.save()

@@ -199,7 +199,7 @@ struct SavedView: View {
                         guard let url = urls.first else { return }
                         Task { @MainActor in
                             let article = library.save(url: url)
-                            await library.prepare(article)
+                            await library.prepare(article, priority: .high)
                         }
                     }
                     .labelStyle(.iconOnly)
@@ -239,6 +239,7 @@ struct SavedView: View {
 struct ArticleRow: View {
     let article: Article
     var showReason = false
+    @ObservedObject private var network = NetworkMonitor.shared
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
@@ -258,7 +259,7 @@ struct ArticleRow: View {
                         .lineLimit(2)
                 }
                 HStack(spacing: 6) {
-                    if article.status == .pending && !showReason {
+                    if article.status == .pending && !showReason && network.isOnline {
                         ProgressView().controlSize(.mini)
                     }
                     Text(showReason ? (article.minutes.map { "\($0) min read" } ?? "Article") : article.metaLine)
