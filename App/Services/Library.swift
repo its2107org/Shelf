@@ -15,6 +15,9 @@ final class Library: ObservableObject {
     var context: ModelContext { container.mainContext }
 
     @Published private(set) var isWorking = false
+    /// The saved list couldn't be opened, so Shelf is running on a temporary list that is lost when it
+    /// closes. Shares stay safely in the Share button's inbox until the real list opens again.
+    @Published private(set) var storageFailed = false
     private var processing = false
     /// Asked to process again while already busy (say, the connection came back mid-batch).
     private var rerunRequested = false
@@ -23,13 +26,27 @@ final class Library: ObservableObject {
     private init() {
         let schema = Schema([Article.self])
         let config = ModelConfiguration("Shelf", schema: schema)
-        do {
-            container = try ModelContainer(for: schema, configurations: [config])
-        } catch {
-            // A damaged store should never stop the app opening; start fresh in memory.
-            container = try! ModelContainer(for: schema, configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
+        if let opened = try? ModelContainer(for: schema, configurations: [config]) {
+            container = opened
+        } else if let retried = try? ModelContainer(for: schema, configurations: [config]) {
+            container = retried
+        } else {
+            // Never open on an empty list as if it were real, and never touch the saved file: run on a
+            // temporary list, say so on screen, and leave new shares waiting in the inbox.
+            storageFailed = true
+            do {
+                container = try ModelContainer(for: schema, configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
+            } catch {
+                fatalError("Shelf couldn't open even a temporary list: \(error)")
+            }
         }
+        mergedIDs = (UserDefaults.standard.dictionary(forKey: Self.mergedKey) as? [String: String] ?? [:])
+            .reduce(into: [:]) { result, pair in
+                if let from = UUID(uuidString: pair.key), let to = UUID(uuidString: pair.value) { result[from] = to }
+            }
     }
+
+    private static let mergedKey = "mergedShareIDs"
 
     // MARK: Saving
 
@@ -40,6 +57,11 @@ final class Library: ObservableObject {
                 existing.origin = .saved
                 existing.createdAt = .now
                 Feedback.shared.record(.save, existing)
+            } else if origin == .saved && existing.isRead {
+                // Saved again after reading: back to the top of the unread list.
+                existing.readAt = nil
+                existing.progressIndex = 0
+                existing.createdAt = .now
             }
             try? context.save()
             refreshOutside()
@@ -68,6 +90,7 @@ final class Library: ObservableObject {
 
     func delete(_ article: Article) {
         noteDone(article)
+        rememberDeleted(article.id)
         CSSearchableIndex.default().deleteSearchableItems(withIdentifiers: [article.id.uuidString])
         context.delete(article)
         try? context.save()
@@ -81,9 +104,16 @@ final class Library: ObservableObject {
         refreshOutside()
     }
 
+    /// Starring a For You pick keeps it: it moves to Saved, so it shows under Favourites and is never
+    /// tidied away with old picks.
     func toggleFavorite(_ article: Article) {
         article.isFavorite.toggle()
+        if article.isFavorite && article.origin == .recommended {
+            article.origin = .saved
+            Feedback.shared.record(.save, article)
+        }
         try? context.save()
+        refreshOutside()
     }
 
     // MARK: Bringing things in and preparing them
@@ -119,9 +149,23 @@ final class Library: ObservableObject {
     }
 
     func importInbox() {
+        // Not into a temporary list: the shares would be lost when Shelf closes.
+        guard !storageFailed else { return }
         let items = Inbox.items()
         guard !items.isEmpty else { return }
+        let deleted = Set(UserDefaults.standard.stringArray(forKey: Self.deletedKey) ?? [])
         for item in items {
+            if deleted.contains(item.id.uuidString) { continue }
+            // The Share card finished getting the text after this share was already brought in: add it.
+            if let same = article(id: item.id) {
+                if let extracted = item.extracted, extracted.hasReadableText,
+                   same.blockCount == 0 || extracted.wordCount > same.wordCount {
+                    let complete = item.url.flatMap(URL.init(string:)).map { extracted.isComplete(for: $0) } ?? true
+                    same.apply(extracted)
+                    if !complete { same.isPartial = true; same.status = .pending }
+                }
+                continue
+            }
             let url = item.url.flatMap(URL.init(string:))
             if article(id: item.id) == nil, url.map({ article(for: $0) == nil }) ?? true {
                 let article = Article(id: item.id, url: url, title: item.title, createdAt: item.createdAt)
@@ -133,10 +177,8 @@ final class Library: ObservableObject {
                     article.isPartial = true
                     article.status = .pending
                 } else if url == nil, let text = item.sharedText {
-                    // Plain text shared on its own becomes a note.
-                    let paragraphs = text.components(separatedBy: "\n\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-                    article.apply(ExtractedArticle(title: item.title ?? String(text.prefix(80)), byline: nil, siteName: "Note", excerpt: nil, leadImage: nil, blocks: paragraphs.map { Block(t: .paragraph, text: $0) }))
-                    article.status = .ready
+                    // Plain text shared on its own becomes a note, kept word for word.
+                    article.applyNote(text, title: item.title)
                 } else {
                     article.sharedText = item.sharedText
                 }
@@ -146,20 +188,42 @@ final class Library: ObservableObject {
                 // Shared again: bring it to the top, and if it never came through in full, try again
                 // (the owner may have logged in since).
                 mergedIDs[item.id] = existing.id
+                saveMergedIDs()
                 existing.createdAt = item.createdAt
                 existing.readAt = nil
                 if existing.origin == .recommended { existing.origin = .saved }
-                if let extracted = item.extracted, extracted.isComplete(for: url), extracted.wordCount > existing.wordCount {
+                if let extracted = item.extracted, extracted.isComplete(for: url),
+                   existing.blockCount == 0 || existing.isPartial || extracted.wordCount > existing.wordCount {
                     existing.apply(extracted)
                 } else if existing.status != .ready || existing.isPartial {
                     existing.attempts = 0
                     existing.status = .pending
                 }
             }
-            Inbox.remove(item.id)
         }
-        try? context.save()
+        // Only once the list is safely saved are the shares taken out of the inbox; if saving fails they
+        // stay there and come in next time (each keeps its own ID, so nothing is added twice).
+        do {
+            try context.save()
+            for item in items { Inbox.remove(item.id) }
+        } catch {
+            context.rollback()
+        }
         refreshOutside()
+    }
+
+    private static let deletedKey = "deletedShareIDs"
+
+    /// IDs of articles deleted lately, so a share still finishing in the background can't bring one back.
+    private func rememberDeleted(_ id: UUID) {
+        var ids = UserDefaults.standard.stringArray(forKey: Self.deletedKey) ?? []
+        ids.append(id.uuidString)
+        UserDefaults.standard.set(Array(ids.suffix(200)), forKey: Self.deletedKey)
+    }
+
+    private func saveMergedIDs() {
+        let recent = mergedIDs.suffix(300)
+        UserDefaults.standard.set(Dictionary(uniqueKeysWithValues: recent.map { ($0.key.uuidString, $0.value.uuidString) }), forKey: Self.mergedKey)
     }
 
     func processPending() async {
@@ -184,7 +248,12 @@ final class Library: ObservableObject {
         )
         // Things the owner saved come before For You picks, so slow or paywalled picks never hold them up.
         let fetched = (try? context.fetch(descriptor)) ?? []
-        let waiting = fetched.filter { $0.origin != .recommended } + fetched.filter { $0.origin == .recommended }
+        // For You picks are got ready ahead only on Wi-Fi without Low Data Mode, and only the newest few
+        // each time (the rest get ready when opened), to spare battery and mobile data.
+        let network = NetworkMonitor.shared
+        let picks = network.isExpensive || network.isConstrained
+            ? [] : Array(fetched.filter { $0.origin == .recommended }.prefix(15))
+        let waiting = fetched.filter { $0.origin != .recommended } + picks
         guard !waiting.isEmpty else { return }
 
         let maxConcurrent = 5
@@ -238,7 +307,8 @@ final class Library: ObservableObject {
             }
             // Already holding more text (say, from Safari) than this fetch got: keep it.
             if article.blockCount > 0 && extracted.wordCount < article.wordCount {
-                article.status = .ready
+                // A teaser keeps trying (up to three goes) in case the full text turns up later.
+                article.status = article.isPartial && article.attempts < 3 ? .pending : .ready
                 try? context.save()
                 refreshOutside()
                 return
@@ -266,8 +336,12 @@ final class Library: ObservableObject {
                 return
             }
             article.attempts += 1
-            // Keep a teaser readable rather than hiding it behind an error.
-            article.status = article.blockCount > 0 ? .ready : .failed
+            // Keep a teaser readable rather than hiding it behind an error (and keep trying for the rest).
+            if article.blockCount > 0 {
+                article.status = article.isPartial && article.attempts < 3 ? .pending : .ready
+            } else {
+                article.status = .failed
+            }
         }
         try? context.save()
         refreshOutside()
@@ -299,6 +373,7 @@ final class Library: ObservableObject {
         let id: UUID, title: String, source: String, excerpt: String?, url: String?
     }
     private var lastIndexed: [SpotlightKey] = []
+    private var spotlightPrimed = false
     /// Shares of a link that was already saved are folded into the saved article: new ID → saved ID.
     private(set) var mergedIDs: [UUID: UUID] = [:]
 
@@ -329,7 +404,6 @@ final class Library: ObservableObject {
             sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
         )
         let unread = (try? context.fetch(descriptor)) ?? []
-        descriptor.fetchLimit = 1
         let next = unread.first.map {
             WidgetSnapshot.Next(id: $0.id, title: $0.title, source: $0.sourceName, minutes: $0.minutes)
         }
@@ -340,11 +414,21 @@ final class Library: ObservableObject {
     }
 
     private func index(_ articles: [Article]) {
+        // The first time after launch, clear out anything left from before (say, articles read since).
+        if !spotlightPrimed {
+            spotlightPrimed = true
+            CSSearchableIndex.default().deleteSearchableItems(withDomainIdentifiers: ["articles"]) { _ in }
+        }
         // Only tell Spotlight again when the list it knows about has actually changed.
         let signature = articles.prefix(500).map {
             SpotlightKey(id: $0.id, title: $0.title, source: $0.sourceName, excerpt: $0.excerpt, url: $0.url?.absoluteString)
         }
         guard signature != lastIndexed else { return }
+        // Articles read, deleted or no longer among the newest 500 come out of Spotlight.
+        let gone = Set(lastIndexed.map(\.id)).subtracting(signature.map(\.id))
+        if !gone.isEmpty {
+            CSSearchableIndex.default().deleteSearchableItems(withIdentifiers: gone.map(\.uuidString))
+        }
         lastIndexed = signature
         let items = articles.prefix(500).map { article -> CSSearchableItem in
             let attributes = CSSearchableItemAttributeSet(contentType: .text)
@@ -353,7 +437,10 @@ final class Library: ObservableObject {
             attributes.url = article.url
             return CSSearchableItem(uniqueIdentifier: article.id.uuidString, domainIdentifier: "articles", attributeSet: attributes)
         }
-        CSSearchableIndex.default().indexSearchableItems(Array(items))
+        CSSearchableIndex.default().indexSearchableItems(Array(items)) { [weak self] error in
+            // Try again next time if Spotlight didn't take them.
+            if error != nil { Task { @MainActor in self?.lastIndexed = [] } }
+        }
     }
 
     // MARK: Reading queue for Lamplight

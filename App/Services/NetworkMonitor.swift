@@ -8,6 +8,8 @@ final class NetworkMonitor: ObservableObject {
 
     @Published private(set) var isOnline: Bool = true
     @Published private(set) var isConstrained: Bool = false
+    /// Mobile data or a personal hotspot.
+    @Published private(set) var isExpensive: Bool = false
 
     var onReconnect: (() -> Void)?
 
@@ -19,7 +21,9 @@ final class NetworkMonitor: ObservableObject {
         monitor.pathUpdateHandler = { [weak self] path in
             let status = path.status
             let constrained = path.isConstrained
+            let expensive = path.isExpensive
             Task { @MainActor [weak self] in
+                self?.isExpensive = expensive
                 self?.update(status: status, isConstrained: constrained)
             }
         }

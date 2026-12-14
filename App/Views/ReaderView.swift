@@ -28,6 +28,9 @@ struct ReaderView: View {
     @State private var restored = false
     @State private var showPage = false
     @State private var offeredPage = false
+    @State private var openedAt = Date()
+    @State private var reachedEnd = false
+    @Environment(\.scenePhase) private var scenePhase
     /// The article's paragraphs, unpacked once (not again every time a paragraph scrolls into view),
     /// and again only when the saved text really changes.
     @State private var blockCache = BlockCache()
@@ -71,6 +74,24 @@ struct ReaderView: View {
             PageReaderView(article: article)
         }
         .onDisappear { saveProgress() }
+        // Kept as you go, so it isn't lost if iOS closes Shelf in the background.
+        .onChange(of: scenePhase) { _, phase in if phase != .active { saveProgress() } }
+        // Marked unread: start again from the top (don't write the old place back).
+        .onChange(of: article.readAt) { _, readAt in if readAt == nil { furthest = 0; reachedEnd = false } }
+        // New text came in (say, the full article after a teaser): keep the place within it.
+        .onChange(of: article.blockCount) { _, count in
+            furthest = min(furthest, max(count - 1, 0))
+            if article.progressIndex > max(count - 1, 0) { article.progressIndex = max(count - 1, 0) }
+        }
+        // Finished = the very end of the article came into view, after at least a few seconds of reading,
+        // and only for a whole article (never a subscriber preview).
+        .task(id: reachedEnd) {
+            guard reachedEnd else { return }
+            let wait = 4 - Date().timeIntervalSince(openedAt)
+            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+            guard !Task.isCancelled, reachedEnd, !article.isRead, article.status == .ready, !article.isPartial else { return }
+            library.setRead(article, true)
+        }
     }
 
     /// When Shelf couldn't get the text by itself, show the real page straight away so it can
@@ -82,7 +103,8 @@ struct ReaderView: View {
     }
 
     private func openPageIfNeeded() {
-        guard !offeredPage, needsPage else { return }
+        // Offline the page can't load; the "Read it here" button is there once back online.
+        guard !offeredPage, needsPage, network.isOnline else { return }
         offeredPage = true
         showPage = true
     }
@@ -104,12 +126,11 @@ struct ReaderView: View {
                             .id(index)
                             .onAppear {
                                 if index > furthest { furthest = index }
-                                if index == blocks.count - 1 && !article.isRead {
-                                    library.setRead(article, true)
-                                }
                             }
                     }
                     footer
+                        .onAppear { reachedEnd = true }
+                        .onDisappear { reachedEnd = false }
                 }
                 .padding(.horizontal, 22)
                 .padding(.top, 8)
@@ -266,6 +287,16 @@ struct ReaderView: View {
                     .foregroundStyle(.secondary)
                     .padding(.top, 8)
                 HStack {
+                    if article.status == .failed {
+                        Button {
+                            Task { await library.retry(article) }
+                        } label: {
+                            Label("Try again", systemImage: "arrow.clockwise")
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(.blue)
+                        .disabled(!network.isOnline)
+                    }
                     if needsPage {
                         Button { showPage = true } label: {
                             Label("Read it here", systemImage: "doc.text")
@@ -296,7 +327,7 @@ struct ReaderView: View {
                 Button { speaker.toggle(article) } label: {
                     Image(systemName: speaker.speakingID == article.id && !speaker.isPaused ? "pause.circle" : "speaker.wave.2")
                 }
-                .accessibilityLabel(speaker.speakingID == article.id ? "Pause reading aloud" : "Read aloud")
+                .accessibilityLabel(speaker.speakingID == article.id && !speaker.isPaused ? "Pause reading aloud" : "Read aloud")
             }
             Menu {
                 if let url = article.url {
@@ -321,7 +352,7 @@ struct ReaderView: View {
 
     private func saveProgress() {
         guard article.modelContext != nil else { return }
-        if furthest > article.progressIndex {
+        if furthest > article.progressIndex, furthest < max(article.blockCount, 1) {
             article.progressIndex = furthest
             try? library.context.save()
         }

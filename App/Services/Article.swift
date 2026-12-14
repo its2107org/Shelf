@@ -121,6 +121,25 @@ final class Article {
         status = extracted.hasReadableText ? .ready : .linkOnly
     }
 
+    /// Text shared on its own, kept exactly as written (no web-page tidying, which could drop lines
+    /// that happen to say things like "Subscribe" or "Save").
+    func applyNote(_ text: String, title noteTitle: String?) {
+        let paragraphs = text.components(separatedBy: "\n\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        let blocks = paragraphs.map { Block(t: .paragraph, text: $0) }
+        title = noteTitle ?? String(text.prefix(80))
+        siteName = "Note"
+        byline = nil
+        excerpt = nil
+        leadImage = nil
+        blocksData = try? JSONEncoder().encode(blocks)
+        blockCount = blocks.count
+        wordCount = text.split(whereSeparator: \.isWhitespace).count
+        isPartial = false
+        status = .ready
+    }
+
     /// Plain text for reading aloud.
     var speechText: String {
         let body = blocks.compactMap { block -> String? in

@@ -27,6 +27,9 @@ struct SaveLinkIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
+        guard ["http", "https"].contains(link.scheme?.lowercased() ?? "") else {
+            return .result(dialog: "Shelf can only save web links.")
+        }
         let article = Library.shared.save(url: link)
         await Library.shared.prepare(article, priority: .high)
         Library.shared.flushRefreshOutside()
@@ -41,7 +44,7 @@ struct UnreadCountIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog {
         Library.shared.importInbox()
-        Library.shared.flushRefreshOutside()
+        Library.shared.refreshOutsideNow()
         let count = SnapshotStore.read().unreadCount
         let dialog: IntentDialog = count == 0
             ? "You're all caught up."

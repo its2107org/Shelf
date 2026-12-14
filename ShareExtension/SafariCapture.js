@@ -2817,7 +2817,10 @@ function shelfBestSrc(img, base) {
   var srcset = img.getAttribute("srcset") || img.getAttribute("data-srcset");
   if (srcset) {
     var best = null, bestW = 0;
-    srcset.split(",").forEach(function (part) {
+    // Split only on commas that start a new entry (image addresses can contain commas themselves).
+    var entries = srcset.split(/(?<=\s\d+(?:\.\d+)?[wx])\s*,\s*/);
+    if (entries.length < 2) entries = srcset.split(/,\s+/);
+    entries.forEach(function (part) {
       var bits = part.trim().split(/\s+/);
       var w = parseInt((bits[1] || "").replace(/[^0-9]/g, ""), 10) || 1;
       if (bits[0] && w >= bestW && w <= 1600) { best = bits[0]; bestW = w; }
@@ -2917,7 +2920,14 @@ function shelfWalk(node, base, out, seen) {
     } else if (tag === "table") {
       var rows = k.getElementsByTagName("tr");
       for (var r = 0; r < rows.length; r++) {
-        var rt = shelfClean(rows[r].textContent);
+        // Keep the cells apart ("12 · 34", not "1234").
+        var cells = rows[r].querySelectorAll ? rows[r].querySelectorAll("th, td") : [];
+        var parts = [];
+        for (var c = 0; c < cells.length; c++) {
+          var ct = shelfClean(cells[c].textContent);
+          if (ct) parts.push(ct);
+        }
+        var rt = parts.length ? parts.join(" · ") : shelfClean(rows[r].textContent);
         if (rt) out.push({ t: "p", text: rt });
       }
     } else {

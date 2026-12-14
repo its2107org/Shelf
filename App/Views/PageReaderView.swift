@@ -131,6 +131,8 @@ struct PageCaptureWebView: UIViewRepresentable {
         /// page isn't read again (every fourth check reads it anyway).
         private var lastFingerprint = ""
         private var rounds = 0
+        /// Where the article itself ended up (after any redirect, e.g. Apple News to the publisher).
+        private var landingPath: String?
 
         init(url: URL, model: CaptureModel, onArticle: @escaping (ExtractedArticle, URL) -> Void) {
             self.url = url
@@ -182,13 +184,18 @@ struct PageCaptureWebView: UIViewRepresentable {
                   let article = try? JSONDecoder().decode(ExtractedArticle.self, from: Data(json.utf8)),
                   article.hasReadableText else { return }
             lastFingerprint = fingerprint
-            if model.latest == nil || article.wordCount >= (model.latest?.wordCount ?? 0) {
+            // A different page (a link followed, a login screen): start over with what it shows, so an
+            // earlier, longer page is never the one "Use this page" takes.
+            let samePage = model.latestURL.map { $0.host == pageURL.host && $0.path == pageURL.path } ?? false
+            if !samePage || article.wordCount >= (model.latest?.wordCount ?? 0) {
                 model.latest = article
                 model.latestURL = pageURL
             }
-            // On subscription sites a short piece can't be told apart from a teaser, so for those
-            // the owner taps "Use this" himself.
-            if article.isComplete(for: pageURL) {
+            // Taken by itself only on the article's own page (back there after a login is fine); on any
+            // other page the owner decides with "Use this page". On subscription sites a short piece can't
+            // be told apart from a teaser, so for those the owner taps it himself.
+            let onArticle = pageURL.path == url.path || pageURL.path == landingPath
+            if onArticle, article.isComplete(for: pageURL) {
                 deliver(article, from: pageURL)
             }
         }
@@ -197,6 +204,7 @@ struct PageCaptureWebView: UIViewRepresentable {
             MainActor.assumeIsolated {
                 self.lastFingerprint = ""
                 self.rounds = 0
+                if self.landingPath == nil { self.landingPath = webView.url?.path }
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 800_000_000)
                     await self.check()

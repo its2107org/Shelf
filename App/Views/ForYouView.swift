@@ -47,7 +47,9 @@ struct ForYouView: View {
                     ContentUnavailableView {
                         Label("Your picks are on the way", systemImage: "sparkles")
                     } description: {
-                        Text(recommendations.failed
+                        Text(recommendations.stale
+                             ? "No new picks have arrived for a couple of weeks. The daily picker may need a look."
+                             : recommendations.failed
                              ? "Couldn't check for new picks. Pull down to try again."
                              : "Each morning Claude picks a handful of articles for you on AI, business, venture capital and consumer investing.")
                     }

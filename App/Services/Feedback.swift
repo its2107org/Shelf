@@ -27,7 +27,11 @@ final class Feedback: ObservableObject {
 
     private var events: [Event]
     private var sending = false
-    private var dirty = false
+    /// Goes up with every change (and is kept across launches); a send only counts as caught up if
+    /// nothing changed while it was on its way.
+    private var revision = UserDefaults.standard.integer(forKey: "feedbackRevision")
+    private var sentRevision = UserDefaults.standard.integer(forKey: "feedbackSentRevision")
+    private var dirty: Bool { revision != sentRevision }
 
     private init() {
         let stored = UserDefaults.standard.data(forKey: "feedbackEvents")
@@ -70,7 +74,8 @@ final class Feedback: ObservableObject {
     }
 
     private func persist() {
-        dirty = true
+        revision += 1
+        UserDefaults.standard.set(revision, forKey: "feedbackRevision")
         if let data = try? JSONEncoder.iso.encode(events) {
             UserDefaults.standard.set(data, forKey: "feedbackEvents")
         }
@@ -85,10 +90,11 @@ final class Feedback: ObservableObject {
         request.httpMethod = "GET"
         guard let (_, response) = try? await URLSession.shared.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return false }
-        _ = SharedVault.write(Data(key.utf8), service: Self.vault, account: "key")
+        guard SharedVault.write(Data(key.utf8), service: Self.vault, account: "key") else { return false }
         Self.shareWithLamplight(Data(key.utf8))
         isConnected = true
-        dirty = true
+        revision += 1
+        UserDefaults.standard.set(revision, forKey: "feedbackRevision")
         await send()
         queueChanged()
         return true
@@ -145,12 +151,18 @@ final class Feedback: ObservableObject {
               let keyData = SharedVault.read(service: Self.vault, account: "key") else { return }
         let key = String(decoding: keyData, as: UTF8.self)
         sending = true
-        defer { sending = false }
+        let sendingRevision = revision
+        defer {
+            sending = false
+            // A thumb or save made while this was on its way goes in the next send.
+            if revision != sentRevision, sentRevision == sendingRevision { Task { await self.send() } }
+        }
 
         let payload: [String: Any] = ["updatedAt": ISO8601DateFormatter().string(from: .now), "events": events.map { $0.dictionary }, "subscribedSites": sites]
         guard let status = await Self.upload(Self.path, payload: payload, message: "Shelf feedback", key: key) else { return }
         if (200..<300).contains(status) {
-            dirty = false
+            sentRevision = sendingRevision
+            UserDefaults.standard.set(sentRevision, forKey: "feedbackSentRevision")
             lastSent = .now
             UserDefaults.standard.set(lastSent, forKey: "feedbackSent")
             UserDefaults.standard.set(sites, forKey: "feedbackSites")

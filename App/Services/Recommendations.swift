@@ -15,6 +15,7 @@ final class Recommendations: ObservableObject {
             var why: String?
             var image: String?
             var minutes: Int?
+            var addedAt: Date?
         }
         var generatedAt: Date?
         var items: [Item]
@@ -23,6 +24,8 @@ final class Recommendations: ObservableObject {
     @Published private(set) var lastUpdated: Date?
     @Published private(set) var isLoading = false
     @Published private(set) var failed = false
+    /// The picks list hasn't been updated for weeks (the daily picker may have stopped).
+    @Published private(set) var stale = false
 
     private var feedURL: URL? {
         (Bundle.main.object(forInfoDictionaryKey: "ShelfFeedURL") as? String).flatMap(URL.init(string:))
@@ -42,6 +45,13 @@ final class Recommendations: ObservableObject {
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
             let feed = try decoder.decode(Feed.self, from: data)
+            // An old list would add picks only to tidy them straight away: keep the ones already here.
+            if let generated = feed.generatedAt, Date.now.timeIntervalSince(generated) > 14 * 24 * 3600 {
+                stale = true
+                failed = true
+                return
+            }
+            stale = false
             apply(feed)
             lastUpdated = .now
             failed = false
@@ -50,14 +60,17 @@ final class Recommendations: ObservableObject {
         }
     }
 
-    private var dismissed: Set<String> {
-        get { Set(UserDefaults.standard.stringArray(forKey: "dismissedPicks") ?? []) }
+    /// Picks turned down, oldest first (so the newest 500 are the ones kept).
+    private var dismissed: [String] {
+        get { UserDefaults.standard.stringArray(forKey: "dismissedPicks") ?? [] }
         set { UserDefaults.standard.set(Array(newValue.suffix(500)), forKey: "dismissedPicks") }
     }
 
     /// "Not for me": hides a pick for good.
     func dismiss(_ article: Article) {
-        if let url = article.urlString { dismissed.insert(url) }
+        if let url = article.urlString {
+            dismissed = dismissed.filter { $0 != url } + [url]
+        }
         Feedback.shared.record(.dislike, article)
         Library.shared.delete(article)
     }
@@ -82,20 +95,23 @@ final class Recommendations: ObservableObject {
     private func apply(_ feed: Feed) {
         let library = Library.shared
         let stamp = feed.generatedAt ?? .now
+        let turnedDown = Set(dismissed)
         for (offset, item) in feed.items.enumerated() {
-            guard let url = URL(string: item.url), !dismissed.contains(item.url) else { continue }
+            guard let url = URL(string: item.url), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+                  !turnedDown.contains(item.url) else { continue }
+            let added = min(item.addedAt ?? stamp, .now)
             if let existing = library.article(for: url) {
                 if existing.origin == .recommended {
                     existing.recommendationReason = item.why
                 }
                 continue
             }
-            let article = Article(url: url, title: item.title, origin: .recommended, createdAt: stamp.addingTimeInterval(-Double(offset)))
+            let article = Article(url: url, title: item.title, origin: .recommended, createdAt: added.addingTimeInterval(-Double(offset)))
             article.siteName = item.source ?? url.shelfHostName
             article.excerpt = item.summary
             article.leadImage = item.image
             article.recommendationReason = item.why
-            article.recommendedAt = stamp
+            article.recommendedAt = added
             if let minutes = item.minutes { article.wordCount = minutes * 230 }
             library.context.insert(article)
         }

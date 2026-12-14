@@ -18,7 +18,12 @@ final class Router: ObservableObject {
         // link shared again is folded into the article already saved.
         if Library.shared.article(id: requested) == nil { Library.shared.importInbox() }
         let id = Library.shared.mergedIDs[requested] ?? requested
-        guard let article = Library.shared.article(id: id) else { return }
+        guard let article = Library.shared.article(id: id) else {
+            // Gone (deleted, or an old widget link): show the saved list rather than nothing.
+            tab = .saved
+            savedPath = []
+            return
+        }
         if article.origin == .recommended {
             tab = .forYou
             forYouPath = [id]
@@ -29,7 +34,7 @@ final class Router: ObservableObject {
     }
 
     func openNextUnread() {
-        Library.shared.flushRefreshOutside()
+        Library.shared.refreshOutsideNow()
         if let next = SnapshotStore.read().next {
             open(next.id)
         } else {

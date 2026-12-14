@@ -70,6 +70,13 @@ enum MyTopics {
     static func rename(_ old: String, to new: String, in articles: [Article]) {
         let new = new.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !new.isEmpty, old != new else { return }
+        if let existing = everything.first(where: { $0.caseInsensitiveCompare(new) == .orderedSame && $0 != old }) {
+            // Renamed to a section that already exists: fold the two together (no duplicate sections).
+            all.removeAll { $0 == old }
+            for article in articles where name(for: article) == old { article.customTopic = existing }
+            try? Library.shared.context.save()
+            return
+        }
         if let index = all.firstIndex(of: old) { all[index] = new } else { all.append(new) }
         // Renaming an automatic section turns it into one of his, keeping the same articles.
         for article in articles where name(for: article) == old { article.customTopic = new }

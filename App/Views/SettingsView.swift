@@ -52,7 +52,7 @@ struct SettingsView: View {
                             HStack {
                                 Text(Self.popular.first { URL(string: $0.address)?.shelfHostName == host }?.name ?? host).foregroundStyle(.primary)
                                 Spacer()
-                                Text("Signed in").font(.footnote).foregroundStyle(.secondary)
+                                Text("Tap to sign in again").font(.footnote).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -110,7 +110,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Smarter For You picks")
                 } footer: {
-                    Text("Lets the daily picks learn from your thumbs and what you save. Only titles, links and site names are shared, into your private GitHub project. Never article text or logins.")
+                    Text("Lets the daily picks learn from your thumbs and what you save. Shared into your private GitHub project: the titles, links and site names of your thumbs, saves and unread articles, links you've read or deleted in the last 60 days (with times), reading times, and the names of sites you sign in to. Never article text or logins. The key is also kept in iCloud Keychain so Lamplight on your iPad can use it.")
                 }
 
                 Section("About") {

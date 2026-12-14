@@ -196,7 +196,7 @@ struct SavedView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     PasteButton(payloadType: URL.self) { urls in
-                        guard let url = urls.first else { return }
+                        guard let url = urls.first, ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
                         Task { @MainActor in
                             let article = library.save(url: url)
                             await library.prepare(article, priority: .high)

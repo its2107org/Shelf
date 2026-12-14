@@ -13,7 +13,11 @@ final class ShareViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = .clear
 
-        let host = UIHostingController(rootView: SaveCardView(model: model) { [weak self] in self?.finish() })
+        let host = UIHostingController(rootView: SaveCardView(model: model) { [weak self] in
+            // Not while saving: closing then could lose the share.
+            guard let self, self.model.state != .saving else { return }
+            self.finish()
+        })
         host.view.backgroundColor = .clear
         addChild(host)
         host.view.frame = view.bounds
@@ -49,7 +53,12 @@ final class ShareViewController: UIViewController {
         model.title = item.title ?? "Saved"
 
         // Save straight away so nothing is lost, even if the text takes a moment.
-        Inbox.write(item)
+        guard Inbox.write(item) else {
+            model.state = .failed("Shelf couldn't save this. Try again in a moment, or after unlocking your iPhone.")
+            try? await Task.sleep(nanoseconds: 2_400_000_000)
+            finish()
+            return
+        }
         bumpWidget(title: item.title ?? "Saved", source: shared.url?.shelfHostName ?? "Note", id: item.id)
 
         // Safari already gave us the article as shown on screen (with any subscriber login).
@@ -76,8 +85,9 @@ final class ShareViewController: UIViewController {
                     model.title = title
                 }
             }
-            // If it wasn't ready in time, the app finishes it next time it opens.
-            Inbox.write(item)
+            // If it wasn't ready in time, the app finishes it next time it opens. (If this second write
+            // fails, the first one, with the link, is still there.)
+            if item.extracted != nil { Inbox.write(item) }
             bumpWidget(title: item.title ?? "Saved", source: shared.url?.shelfHostName ?? "Note", id: item.id, adding: false)
             // Keep the card on screen long enough to read.
             let elapsed = Date().timeIntervalSince(started)
@@ -127,20 +137,29 @@ struct SharedContent {
                 if provider.hasItemConformingToTypeIdentifier(UTType.propertyList.identifier),
                    let dict = try? await provider.loadItem(forTypeIdentifier: UTType.propertyList.identifier) as? [String: Any],
                    let page = dict[NSExtensionJavaScriptPreprocessingResultsKey] as? [String: Any] {
-                    if let u = page["url"] as? String { result.url = URL(string: u) }
+                    if let u = page["url"] as? String, let pageURL = URL(string: u), pageURL.scheme?.hasPrefix("http") == true {
+                        result.url = pageURL
+                    }
                     if let t = page["title"] as? String, !t.isEmpty { result.title = t }
                     if let json = page["article"] as? String {
                         result.article = try? JSONDecoder().decode(ExtractedArticle.self, from: Data(json.utf8))
                     }
                 }
                 if result.url == nil, provider.hasItemConformingToTypeIdentifier(UTType.url.identifier),
-                   let url = try? await provider.loadItem(forTypeIdentifier: UTType.url.identifier) as? URL,
-                   url.scheme?.hasPrefix("http") == true {
-                    result.url = url
+                   let loaded = try? await provider.loadItem(forTypeIdentifier: UTType.url.identifier) {
+                    // Apps hand links over as a URL, as text, or as data.
+                    let url = (loaded as? URL)
+                        ?? (loaded as? String).flatMap { URL(string: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                        ?? (loaded as? Data).flatMap { URL(dataRepresentation: $0, relativeTo: nil) }
+                    if let url, url.scheme?.hasPrefix("http") == true { result.url = url }
                 }
                 if provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier),
                    let text = try? await provider.loadItem(forTypeIdentifier: UTType.plainText.identifier) as? String {
-                    result.text = (result.text.map { $0 + "\n\n" } ?? "") + text
+                    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    // The link itself again as text isn't a note.
+                    if !trimmed.isEmpty, trimmed != result.url?.absoluteString {
+                        result.text = (result.text.map { $0 + "\n\n" } ?? "") + text
+                    }
                 }
             }
         }
