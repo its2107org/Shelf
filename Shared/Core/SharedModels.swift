@@ -102,7 +102,7 @@ struct ExtractedArticle: Codable {
     /// Whether this looks like the whole article rather than a subscriber teaser. Only sites with
     /// paywalls are judged on length; everywhere else, any readable text counts.
     func isComplete(for url: URL) -> Bool {
-        guard hasReadableText, !isPaywallTeaser else { return false }
+        guard hasReadableText, !isPaywallTeaser, partial != true else { return false }
         return !url.isPaywalledSite || wordCount >= 350
     }
 }

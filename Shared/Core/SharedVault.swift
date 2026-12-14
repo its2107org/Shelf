@@ -104,25 +104,27 @@ enum Inbox {
         return d
     }()
 
+    /// `version` 1 is the share as first saved (the link); 2 is the same share with its text, written as a
+    /// separate record so the app never removes a version it hasn't read.
     @discardableResult
-    static func write(_ item: InboxItem) -> Bool {
+    static func write(_ item: InboxItem, version: Int = 1) -> Bool {
         guard let data = try? encoder.encode(item) else { return false }
-        return SharedVault.write(data.shelfCompressed(), service: service, account: item.id.uuidString)
+        let account = version == 1 ? item.id.uuidString : "\(item.id.uuidString)-\(version)"
+        return SharedVault.write(data.shelfCompressed(), service: service, account: account)
     }
 
-    static func items() -> [InboxItem] {
+    /// Each waiting record with the name it's stored under, oldest share first (and for one share, the
+    /// first version before the fuller one).
+    static func records() -> [(account: String, item: InboxItem)] {
         SharedVault.readAll(service: service)
-            .compactMap { try? decoder.decode(InboxItem.self, from: $0.1.shelfDecompressed()) }
-            .sorted { $0.createdAt < $1.createdAt }
+            .compactMap { pair in (try? decoder.decode(InboxItem.self, from: pair.1.shelfDecompressed())).map { (pair.0, $0) } }
+            .sorted { ($0.item.createdAt, $0.account) < ($1.item.createdAt, $1.account) }
     }
 
-    static func item(_ id: UUID) -> InboxItem? {
-        SharedVault.read(service: service, account: id.uuidString)
-            .flatMap { try? decoder.decode(InboxItem.self, from: $0.shelfDecompressed()) }
-    }
+    static func items() -> [InboxItem] { records().map(\.item) }
 
-    static func remove(_ id: UUID) {
-        SharedVault.delete(service: service, account: id.uuidString)
+    static func remove(account: String) {
+        SharedVault.delete(service: service, account: account)
     }
 }
 
@@ -197,9 +199,3 @@ enum SubscribedSites {
     }
 }
 
-extension InboxItem {
-    /// Tells two writes of the same share apart (the link first, then the text once it came in).
-    var revisionKey: String {
-        "\(title ?? "")|\(extracted?.wordCount ?? -1)|\(extracted?.blocks.count ?? -1)|\(sharedText?.count ?? -1)"
-    }
-}

@@ -159,7 +159,8 @@ final class Library: ObservableObject {
     func importInbox() {
         // Not into a temporary list: the shares would be lost when Shelf closes.
         guard !storageFailed else { return }
-        let items = Inbox.items()
+        let records = Inbox.records()
+        let items = records.map(\.item)
         guard !items.isEmpty else { return }
         let deleted = Set(UserDefaults.standard.stringArray(forKey: Self.deletedKey) ?? [])
         for item in items {
@@ -216,11 +217,9 @@ final class Library: ObservableObject {
         // stay there and come in next time (each keeps its own ID, so nothing is added twice).
         do {
             try context.save()
-            // Only the version brought in: if the Share card has since written a fuller one, it stays
-            // for next time.
-            for item in items where Inbox.item(item.id).map({ $0.revisionKey == item.revisionKey }) ?? true {
-                Inbox.remove(item.id)
-            }
+            // Only the records brought in: a fuller version the Share card writes meanwhile is a record of
+            // its own, so it stays for next time.
+            for record in records { Inbox.remove(account: record.account) }
         } catch {
             context.rollback()
         }
@@ -395,7 +394,6 @@ final class Library: ObservableObject {
         let id: UUID, title: String, source: String, excerpt: String?, url: String?
     }
     private var lastIndexed: [SpotlightKey] = []
-    private var spotlightPrimed = false
     /// Shares of a link that was already saved are folded into the saved article: new ID → saved ID.
     private(set) var mergedIDs: [UUID: UUID] = [:]
 
@@ -437,31 +435,21 @@ final class Library: ObservableObject {
     }
 
     private func index(_ articles: [Article]) {
-        // The first time after launch, clear out anything left from before (say, articles read since).
-        if !spotlightPrimed {
-            spotlightPrimed = true
-            // Indexed only once the clear-out is done, so it can't remove the new entries.
-            let snapshot = Array(articles.prefix(500))
-            let keys = snapshot.map { SpotlightKey(id: $0.id, title: $0.title, source: $0.sourceName, excerpt: $0.excerpt, url: $0.url?.absoluteString) }
-            let items = snapshot.map(Self.searchItem)
-            lastIndexed = keys
-            CSSearchableIndex.default().deleteSearchableItems(withDomainIdentifiers: ["articles"]) { _ in
-                CSSearchableIndex.default().indexSearchableItems(items) { error in
-                    if error != nil { Task { @MainActor in Library.shared.lastIndexed = [] } }
-                }
-            }
-            return
-        }
         // Only tell Spotlight again when the list it knows about has actually changed.
         let signature = articles.prefix(500).map {
             SpotlightKey(id: $0.id, title: $0.title, source: $0.sourceName, excerpt: $0.excerpt, url: $0.url?.absoluteString)
         }
         guard signature != lastIndexed else { return }
-        // Articles read, deleted or no longer among the newest 500 come out of Spotlight.
-        let gone = Set(lastIndexed.map(\.id)).subtracting(signature.map(\.id))
+        // Articles read, deleted or no longer among the newest 500 come out of Spotlight (including ones
+        // indexed before Shelf last closed: the list of what's in Spotlight is kept).
+        let current = Set(signature.map(\.id.uuidString))
+        let indexedBefore = Set(UserDefaults.standard.stringArray(forKey: "spotlightIDs") ?? [])
+            .union(lastIndexed.map(\.id.uuidString))
+        let gone = indexedBefore.subtracting(current)
         if !gone.isEmpty {
-            CSSearchableIndex.default().deleteSearchableItems(withIdentifiers: gone.map(\.uuidString))
+            CSSearchableIndex.default().deleteSearchableItems(withIdentifiers: Array(gone))
         }
+        UserDefaults.standard.set(Array(current), forKey: "spotlightIDs")
         lastIndexed = signature
         let items = articles.prefix(500).map(Self.searchItem)
         CSSearchableIndex.default().indexSearchableItems(Array(items)) { [weak self] error in

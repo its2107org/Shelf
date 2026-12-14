@@ -61,6 +61,8 @@ final class ShareViewController: UIViewController {
         }
         bumpWidget(title: item.title ?? "Saved", source: shared.url?.shelfHostName ?? "Note", id: item.id)
 
+        // Whether the text (not just the link) is safely saved.
+        var savedText = item.extracted != nil
         // Safari already gave us the article as shown on screen (with any subscriber login).
         if let article = shared.article, let url = shared.url, article.isComplete(for: url) {
             if let title = article.title, !title.isEmpty { model.title = title }
@@ -87,14 +89,16 @@ final class ShareViewController: UIViewController {
             }
             // If it wasn't ready in time, the app finishes it next time it opens. (If this second write
             // fails, the first one, with the link, is still there.)
-            if item.extracted != nil { Inbox.write(item) }
+            if item.extracted != nil { savedText = Inbox.write(item, version: 2) }
             bumpWidget(title: item.title ?? "Saved", source: shared.url?.shelfHostName ?? "Note", id: item.id, adding: false)
             // Keep the card on screen long enough to read.
             let elapsed = Date().timeIntervalSince(started)
             if elapsed < 0.4 { try? await Task.sleep(nanoseconds: UInt64((0.4 - elapsed) * 1_000_000_000)) }
         }
 
-        model.ready = item.extracted.map { e in shared.url.map { e.isComplete(for: $0) } ?? e.hasReadableText } ?? (shared.url == nil)
+        model.ready = savedText
+            ? (item.extracted.map { e in shared.url.map { e.isComplete(for: $0) } ?? e.hasReadableText } ?? false)
+            : shared.url == nil
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { model.state = .saved }
         try? await Task.sleep(nanoseconds: 1_100_000_000)
