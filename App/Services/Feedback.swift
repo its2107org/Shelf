@@ -185,7 +185,7 @@ final class Feedback: ObservableObject {
     /// Something in the library changed: send the reading queue once things settle, so a burst of
     /// changes makes one write.
     func queueChanged() {
-        guard !Demo.isOn, !SelfTest.isOn else { return }
+        guard !Demo.isOn, !SelfTest.isOn, !Library.shared.storageFailed else { return }
         queueDirty = true
         queueTask?.cancel()
         queueTask = Task { [weak self] in
@@ -202,7 +202,7 @@ final class Feedback: ObservableObject {
     }
 
     private func sendQueue() async {
-        guard NetworkMonitor.shared.isOnline, queueDirty, !queueSending,
+        guard NetworkMonitor.shared.isOnline, queueDirty, !queueSending, !Library.shared.storageFailed,
               let keyData = SharedVault.read(service: Self.vault, account: "key") else { return }
         let key = String(decoding: keyData, as: UTF8.self)
         let lists = Library.shared.readingQueue()

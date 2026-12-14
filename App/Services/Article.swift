@@ -119,6 +119,8 @@ final class Article {
         wordCount = extracted.wordCount
         isPartial = (extracted.partial ?? false) || teaser
         status = extracted.hasReadableText ? .ready : .linkOnly
+        // The reading place stays within the new text.
+        progressIndex = min(progressIndex, max(blockCount - 1, 0))
     }
 
     /// Text shared on its own, kept exactly as written (no web-page tidying, which could drop lines

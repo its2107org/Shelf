@@ -107,18 +107,38 @@ final class Extractor: NSObject {
 
     /// Downloads HTML and decodes it off `@MainActor` so multiple articles can fetch in parallel.
     nonisolated private static func fetchPage(_ url: URL) async throws -> PageFetch {
-        let data: Data, response: URLResponse
+        // Pages are checked before they're downloaded (a video or a huge file is never pulled in), and
+        // stop at 8 MB, so a large share can't run the phone or the Share card out of memory.
+        let limit = 8 * 1024 * 1024
+        var data = Data()
+        let response: URLResponse
         do {
-            (data, response) = try await session.data(from: url)
+            let (bytes, head) = try await session.bytes(from: url)
+            response = head
+            guard let http = head as? HTTPURLResponse, (200..<400).contains(http.statusCode) else {
+                bytes.task.cancel()
+                return .browserFallback(ExtractorError.badResponse)
+            }
+            if let mime = http.mimeType, !mime.contains("html") && !mime.contains("xml") {
+                bytes.task.cancel()
+                throw ExtractorError.notReadable
+            }
+            if head.expectedContentLength > Int64(limit) {
+                bytes.task.cancel()
+                throw ExtractorError.notReadable
+            }
+            if head.expectedContentLength > 0 { data.reserveCapacity(Int(head.expectedContentLength)) }
+            for try await byte in bytes {
+                data.append(byte)
+                if data.count > limit {
+                    bytes.task.cancel()
+                    throw ExtractorError.notReadable
+                }
+            }
         } catch let error as URLError where error.code == .timedOut || error.code == .networkConnectionLost || error.code == .secureConnectionFailed {
             return .browserFallback(error)
         }
-        guard let http = response as? HTTPURLResponse, (200..<400).contains(http.statusCode) else {
-            return .browserFallback(ExtractorError.badResponse)
-        }
-        if let mime = http.mimeType, !mime.contains("html") && !mime.contains("xml") {
-            throw ExtractorError.notReadable
-        }
+        guard let http = response as? HTTPURLResponse else { return .browserFallback(ExtractorError.badResponse) }
         let html = Self.decode(data, encodingName: http.textEncodingName)
         return .html(html, finalURL: http.url ?? url)
     }

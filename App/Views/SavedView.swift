@@ -198,7 +198,7 @@ struct SavedView: View {
                     PasteButton(payloadType: URL.self) { urls in
                         guard let url = urls.first, ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
                         Task { @MainActor in
-                            let article = library.save(url: url)
+                            guard let article = library.save(url: url) else { return }
                             await library.prepare(article, priority: .high)
                         }
                     }

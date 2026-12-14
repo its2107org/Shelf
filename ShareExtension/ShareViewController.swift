@@ -94,6 +94,7 @@ final class ShareViewController: UIViewController {
             if elapsed < 0.4 { try? await Task.sleep(nanoseconds: UInt64((0.4 - elapsed) * 1_000_000_000)) }
         }
 
+        model.ready = item.extracted.map { e in shared.url.map { e.isComplete(for: $0) } ?? e.hasReadableText } ?? (shared.url == nil)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { model.state = .saved }
         try? await Task.sleep(nanoseconds: 1_100_000_000)
@@ -189,6 +190,8 @@ final class SaveCardModel: ObservableObject {
 
     @Published var state: State = .saving
     @Published var title: String = ""
+    /// The article's text came through, not just the link.
+    @Published var ready = false
 }
 
 struct SaveCardView: View {
@@ -228,7 +231,7 @@ struct SaveCardView: View {
                         .lineLimit(3)
                 }
                 if model.state == .saved {
-                    Text("Ready to read in Shelf")
+                    Text(model.ready ? "Ready to read in Shelf" : "Saved. Shelf gets the text when you next open it.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

@@ -28,7 +28,6 @@ struct ReaderView: View {
     @State private var restored = false
     @State private var showPage = false
     @State private var offeredPage = false
-    @State private var openedAt = Date()
     @State private var reachedEnd = false
     @Environment(\.scenePhase) private var scenePhase
     /// The article's paragraphs, unpacked once (not again every time a paragraph scrolls into view),
@@ -63,7 +62,8 @@ struct ReaderView: View {
                 .presentationDetents([.height(250)])
                 .presentationDragIndicator(.visible)
         }
-        .task(id: article.id) {
+        // Again when the connection comes back, so an article opened offline gets ready by itself.
+        .task(id: "\(article.id)-\(network.isOnline)") {
             if article.status == .pending {
                 await library.prepare(article, priority: .high)
             }
@@ -87,8 +87,8 @@ struct ReaderView: View {
         // and only for a whole article (never a subscriber preview).
         .task(id: reachedEnd) {
             guard reachedEnd else { return }
-            let wait = 4 - Date().timeIntervalSince(openedAt)
-            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+            // Still at the end a few seconds later (not just scrolled past or glanced at).
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
             guard !Task.isCancelled, reachedEnd, !article.isRead, article.status == .ready, !article.isPartial else { return }
             library.setRead(article, true)
         }
@@ -225,7 +225,7 @@ struct ReaderView: View {
             }
             if article.origin == .recommended, let url = article.url {
                 Button {
-                    library.save(url: url)
+                    _ = library.save(url: url)
                 } label: {
                     Label("Save to Shelf", systemImage: "plus")
                         .font(.subheadline.weight(.semibold))

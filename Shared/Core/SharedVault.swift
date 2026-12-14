@@ -116,6 +116,11 @@ enum Inbox {
             .sorted { $0.createdAt < $1.createdAt }
     }
 
+    static func item(_ id: UUID) -> InboxItem? {
+        SharedVault.read(service: service, account: id.uuidString)
+            .flatMap { try? decoder.decode(InboxItem.self, from: $0.shelfDecompressed()) }
+    }
+
     static func remove(_ id: UUID) {
         SharedVault.delete(service: service, account: id.uuidString)
     }
@@ -189,5 +194,12 @@ enum SubscribedSites {
             let keyed = Dictionary(uniqueKeysWithValues: props.map { (HTTPCookiePropertyKey($0.key), $0.value) })
             if let cookie = HTTPCookie(properties: keyed) { storage.setCookie(cookie) }
         }
+    }
+}
+
+extension InboxItem {
+    /// Tells two writes of the same share apart (the link first, then the text once it came in).
+    var revisionKey: String {
+        "\(title ?? "")|\(extracted?.wordCount ?? -1)|\(extracted?.blocks.count ?? -1)|\(sharedText?.count ?? -1)"
     }
 }

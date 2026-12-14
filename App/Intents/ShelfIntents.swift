@@ -30,7 +30,9 @@ struct SaveLinkIntent: AppIntent {
         guard ["http", "https"].contains(link.scheme?.lowercased() ?? "") else {
             return .result(dialog: "Shelf can only save web links.")
         }
-        let article = Library.shared.save(url: link)
+        guard let article = Library.shared.save(url: link) else {
+            return .result(dialog: "Shelf couldn't open your saved list just now, so nothing was saved. Open Shelf to check.")
+        }
         await Library.shared.prepare(article, priority: .high)
         Library.shared.flushRefreshOutside()
         return .result(dialog: "Saved \"\(article.title)\" to Shelf.")

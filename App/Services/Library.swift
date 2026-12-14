@@ -40,24 +40,29 @@ final class Library: ObservableObject {
                 fatalError("Shelf couldn't open even a temporary list: \(error)")
             }
         }
-        mergedIDs = (UserDefaults.standard.dictionary(forKey: Self.mergedKey) as? [String: String] ?? [:])
-            .reduce(into: [:]) { result, pair in
-                if let from = UUID(uuidString: pair.key), let to = UUID(uuidString: pair.value) { result[from] = to }
+        for pair in UserDefaults.standard.array(forKey: Self.mergedKey) as? [[String]] ?? [] where pair.count == 2 {
+            if let from = UUID(uuidString: pair[0]), let to = UUID(uuidString: pair[1]) {
+                mergedIDs[from] = to
+                mergedOrder.append(from)
             }
+        }
     }
 
     private static let mergedKey = "mergedShareIDs"
 
     // MARK: Saving
 
+    /// Nil when the saved list isn't open (it would only go into the temporary one and be lost).
     @discardableResult
-    func save(url: URL, title: String? = nil, origin: Article.Origin = .saved) -> Article {
+    func save(url: URL, title: String? = nil, origin: Article.Origin = .saved) -> Article? {
+        guard !storageFailed else { return nil }
         if let existing = article(for: url) {
             if origin == .saved && existing.origin == .recommended {
                 existing.origin = .saved
                 existing.createdAt = .now
                 Feedback.shared.record(.save, existing)
-            } else if origin == .saved && existing.isRead {
+            }
+            if origin == .saved && existing.isRead {
                 // Saved again after reading: back to the top of the unread list.
                 existing.readAt = nil
                 existing.progressIndex = 0
@@ -120,6 +125,9 @@ final class Library: ObservableObject {
 
     /// Imports anything saved from the Share button, then prepares any article still waiting.
     func sync() async {
+        // On the temporary list nothing is sent out (it would tell the widget, Spotlight and Lamplight
+        // that everything is gone).
+        guard !storageFailed else { return }
         recheckSaved()
         importInbox()
         await processPending()
@@ -158,9 +166,10 @@ final class Library: ObservableObject {
             if deleted.contains(item.id.uuidString) { continue }
             // The Share card finished getting the text after this share was already brought in: add it.
             if let same = article(id: item.id) {
-                if let extracted = item.extracted, extracted.hasReadableText,
+                let complete = item.extracted.flatMap { e in item.url.flatMap(URL.init(string:)).map { e.isComplete(for: $0) } } ?? true
+                let haveWhole = same.status == .ready && !same.isPartial && same.blockCount > 0
+                if let extracted = item.extracted, extracted.hasReadableText, complete || !haveWhole,
                    same.blockCount == 0 || extracted.wordCount > same.wordCount {
-                    let complete = item.url.flatMap(URL.init(string:)).map { extracted.isComplete(for: $0) } ?? true
                     same.apply(extracted)
                     if !complete { same.isPartial = true; same.status = .pending }
                 }
@@ -188,6 +197,8 @@ final class Library: ObservableObject {
                 // Shared again: bring it to the top, and if it never came through in full, try again
                 // (the owner may have logged in since).
                 mergedIDs[item.id] = existing.id
+                mergedOrder.removeAll { $0 == item.id }
+                mergedOrder.append(item.id)
                 saveMergedIDs()
                 existing.createdAt = item.createdAt
                 existing.readAt = nil
@@ -205,7 +216,11 @@ final class Library: ObservableObject {
         // stay there and come in next time (each keeps its own ID, so nothing is added twice).
         do {
             try context.save()
-            for item in items { Inbox.remove(item.id) }
+            // Only the version brought in: if the Share card has since written a fuller one, it stays
+            // for next time.
+            for item in items where Inbox.item(item.id).map({ $0.revisionKey == item.revisionKey }) ?? true {
+                Inbox.remove(item.id)
+            }
         } catch {
             context.rollback()
         }
@@ -221,9 +236,16 @@ final class Library: ObservableObject {
         UserDefaults.standard.set(Array(ids.suffix(200)), forKey: Self.deletedKey)
     }
 
+    /// Oldest first, so only the newest 300 are kept.
+    private var mergedOrder: [UUID] = []
+
     private func saveMergedIDs() {
-        let recent = mergedIDs.suffix(300)
-        UserDefaults.standard.set(Dictionary(uniqueKeysWithValues: recent.map { ($0.key.uuidString, $0.value.uuidString) }), forKey: Self.mergedKey)
+        if mergedOrder.count > 300 {
+            for old in mergedOrder.prefix(mergedOrder.count - 300) { mergedIDs[old] = nil }
+            mergedOrder.removeFirst(mergedOrder.count - 300)
+        }
+        let pairs = mergedOrder.compactMap { from in mergedIDs[from].map { [from.uuidString, $0.uuidString] } }
+        UserDefaults.standard.set(pairs, forKey: Self.mergedKey)
     }
 
     func processPending() async {
@@ -396,6 +418,7 @@ final class Library: ObservableObject {
     }
 
     func refreshOutsideNow() {
+        guard !storageFailed else { return }
         refreshTask?.cancel()
         refreshTask = nil
         let savedRaw = Article.Origin.saved.rawValue
@@ -417,7 +440,17 @@ final class Library: ObservableObject {
         // The first time after launch, clear out anything left from before (say, articles read since).
         if !spotlightPrimed {
             spotlightPrimed = true
-            CSSearchableIndex.default().deleteSearchableItems(withDomainIdentifiers: ["articles"]) { _ in }
+            // Indexed only once the clear-out is done, so it can't remove the new entries.
+            let snapshot = Array(articles.prefix(500))
+            let keys = snapshot.map { SpotlightKey(id: $0.id, title: $0.title, source: $0.sourceName, excerpt: $0.excerpt, url: $0.url?.absoluteString) }
+            let items = snapshot.map(Self.searchItem)
+            lastIndexed = keys
+            CSSearchableIndex.default().deleteSearchableItems(withDomainIdentifiers: ["articles"]) { _ in
+                CSSearchableIndex.default().indexSearchableItems(items) { error in
+                    if error != nil { Task { @MainActor in Library.shared.lastIndexed = [] } }
+                }
+            }
+            return
         }
         // Only tell Spotlight again when the list it knows about has actually changed.
         let signature = articles.prefix(500).map {
@@ -430,17 +463,19 @@ final class Library: ObservableObject {
             CSSearchableIndex.default().deleteSearchableItems(withIdentifiers: gone.map(\.uuidString))
         }
         lastIndexed = signature
-        let items = articles.prefix(500).map { article -> CSSearchableItem in
-            let attributes = CSSearchableItemAttributeSet(contentType: .text)
-            attributes.title = article.title
-            attributes.contentDescription = [article.sourceName, article.excerpt].compactMap { $0 }.joined(separator: " · ")
-            attributes.url = article.url
-            return CSSearchableItem(uniqueIdentifier: article.id.uuidString, domainIdentifier: "articles", attributeSet: attributes)
-        }
+        let items = articles.prefix(500).map(Self.searchItem)
         CSSearchableIndex.default().indexSearchableItems(Array(items)) { [weak self] error in
             // Try again next time if Spotlight didn't take them.
             if error != nil { Task { @MainActor in self?.lastIndexed = [] } }
         }
+    }
+
+    private static func searchItem(_ article: Article) -> CSSearchableItem {
+        let attributes = CSSearchableItemAttributeSet(contentType: .text)
+        attributes.title = article.title
+        attributes.contentDescription = [article.sourceName, article.excerpt].compactMap { $0 }.joined(separator: " · ")
+        attributes.url = article.url
+        return CSSearchableItem(uniqueIdentifier: article.id.uuidString, domainIdentifier: "articles", attributeSet: attributes)
     }
 
     // MARK: Reading queue for Lamplight

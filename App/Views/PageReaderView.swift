@@ -194,7 +194,8 @@ struct PageCaptureWebView: UIViewRepresentable {
             // Taken by itself only on the article's own page (back there after a login is fine); on any
             // other page the owner decides with "Use this page". On subscription sites a short piece can't
             // be told apart from a teaser, so for those the owner taps it himself.
-            let onArticle = pageURL.path == url.path || pageURL.path == landingPath
+            let here = (pageURL.host ?? "") + pageURL.path
+            let onArticle = here == (url.host ?? "") + url.path || here == landingPath
             if onArticle, article.isComplete(for: pageURL) {
                 deliver(article, from: pageURL)
             }
@@ -204,7 +205,10 @@ struct PageCaptureWebView: UIViewRepresentable {
             MainActor.assumeIsolated {
                 self.lastFingerprint = ""
                 self.rounds = 0
-                if self.landingPath == nil { self.landingPath = webView.url?.path }
+                // Where the article landed after any redirect, unless that's a sign-in page.
+                if self.landingPath == nil, let landed = webView.url, !Self.isSignInPage(landed) {
+                    self.landingPath = (landed.host ?? "") + landed.path
+                }
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 800_000_000)
                     await self.check()
@@ -218,6 +222,11 @@ struct PageCaptureWebView: UIViewRepresentable {
                 ["http", "https", "about", "blob", "data"].contains(navigationAction.request.url?.scheme ?? "")
             }
             decisionHandler(allow ? .allow : .cancel)
+        }
+
+        private static func isSignInPage(_ url: URL) -> Bool {
+            let text = ((url.host ?? "") + url.path).lowercased()
+            return ["login", "log-in", "signin", "sign-in", "sso", "oauth", "auth", "account", "subscribe", "paywall"].contains { text.contains($0) }
         }
 
         private let popups = WebPopups()

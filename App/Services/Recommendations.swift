@@ -32,7 +32,7 @@ final class Recommendations: ObservableObject {
     }
 
     func refresh(force: Bool = false) async {
-        guard let feedURL, !isLoading, !Demo.isOn else { return }
+        guard let feedURL, !isLoading, !Demo.isOn, !Library.shared.storageFailed else { return }
         if !force, let lastUpdated, Date.now.timeIntervalSince(lastUpdated) < 30 * 60 { return }
         isLoading = true
         defer { isLoading = false }
