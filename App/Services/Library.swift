@@ -393,7 +393,8 @@ final class Library: ObservableObject {
     private struct SpotlightKey: Equatable {
         let id: UUID, title: String, source: String, excerpt: String?, url: String?
     }
-    private var lastIndexed: [SpotlightKey] = []
+    /// Nil until the first update after launch, which always checks what Spotlight holds.
+    private var lastIndexed: [SpotlightKey]?
     /// Shares of a link that was already saved are folded into the saved article: new ID → saved ID.
     private(set) var mergedIDs: [UUID: UUID] = [:]
 
@@ -434,27 +435,57 @@ final class Library: ObservableObject {
         Feedback.shared.queueChanged()
     }
 
+    private static let spotlightKey = "spotlightIDs"
+
     private func index(_ articles: [Article]) {
         // Only tell Spotlight again when the list it knows about has actually changed.
         let signature = articles.prefix(500).map {
             SpotlightKey(id: $0.id, title: $0.title, source: $0.sourceName, excerpt: $0.excerpt, url: $0.url?.absoluteString)
         }
         guard signature != lastIndexed else { return }
-        // Articles read, deleted or no longer among the newest 500 come out of Spotlight (including ones
-        // indexed before Shelf last closed: the list of what's in Spotlight is kept).
-        let current = Set(signature.map(\.id.uuidString))
-        let indexedBefore = Set(UserDefaults.standard.stringArray(forKey: "spotlightIDs") ?? [])
-            .union(lastIndexed.map(\.id.uuidString))
-        let gone = indexedBefore.subtracting(current)
-        if !gone.isEmpty {
-            CSSearchableIndex.default().deleteSearchableItems(withIdentifiers: Array(gone))
-        }
-        UserDefaults.standard.set(Array(current), forKey: "spotlightIDs")
         lastIndexed = signature
+        let defaults = UserDefaults.standard
+        let current = Set(signature.map(\.id.uuidString))
         let items = articles.prefix(500).map(Self.searchItem)
-        CSSearchableIndex.default().indexSearchableItems(Array(items)) { [weak self] error in
+
+        guard let stored = defaults.stringArray(forKey: Self.spotlightKey) else {
+            // First time with this version: Shelf doesn't know what's in Spotlight, so clear its entries
+            // once, then add the current ones (only those still current by then).
+            defaults.set(Array(current), forKey: Self.spotlightKey)
+            CSSearchableIndex.default().deleteSearchableItems(withDomainIdentifiers: ["articles"]) { error in
+                Task { @MainActor in
+                    if error != nil {
+                        defaults.removeObject(forKey: Self.spotlightKey)
+                        Library.shared.lastIndexed = nil
+                        return
+                    }
+                    let still = Set(defaults.stringArray(forKey: Self.spotlightKey) ?? [])
+                    CSSearchableIndex.default().indexSearchableItems(items.filter { still.contains($0.uniqueIdentifier) }) { error in
+                        if error != nil { Task { @MainActor in Library.shared.lastIndexed = nil } }
+                    }
+                }
+            }
+            return
+        }
+        // Articles read, deleted or no longer among the newest 500 come out of Spotlight. They stay on the
+        // list of what Spotlight holds until it confirms they're gone, so a failed removal is tried again.
+        let gone = Set(stored).subtracting(current)
+        defaults.set(Array(current.union(gone)), forKey: Self.spotlightKey)
+        if !gone.isEmpty {
+            CSSearchableIndex.default().deleteSearchableItems(withIdentifiers: Array(gone)) { error in
+                Task { @MainActor in
+                    if error == nil {
+                        let now = Set(defaults.stringArray(forKey: Self.spotlightKey) ?? [])
+                        defaults.set(Array(now.subtracting(gone.subtracting(Library.shared.lastIndexed.map { Set($0.map(\.id.uuidString)) } ?? []))), forKey: Self.spotlightKey)
+                    } else {
+                        Library.shared.lastIndexed = nil
+                    }
+                }
+            }
+        }
+        CSSearchableIndex.default().indexSearchableItems(Array(items)) { error in
             // Try again next time if Spotlight didn't take them.
-            if error != nil { Task { @MainActor in self?.lastIndexed = [] } }
+            if error != nil { Task { @MainActor in Library.shared.lastIndexed = nil } }
         }
     }
 
