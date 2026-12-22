@@ -32,7 +32,7 @@ struct SavedView: View {
         guard words.isEmpty else {
             let named = articles.filter { words.allIn($0.title + " " + $0.sourceName) }
             let ids = Set(named.map(\.id))
-            return named + articles.filter { foundInside[$0.id] != nil && !ids.contains($0.id) }
+            return named + articles.filter { inside[$0.id] != nil && !ids.contains($0.id) }
         }
         let base: [Article]
         switch filter {
@@ -41,6 +41,14 @@ struct SavedView: View {
         case .favourites: base = articles.filter { $0.isFavorite }
         }
         return base
+    }
+
+    /// Never the last search's finds while the next one is still looking.
+    private var inside: [UUID: String] { foundFor == search ? foundInside : [:] }
+
+    /// Changes with what's typed, and when an article's text arrives meanwhile.
+    private var searchKey: String {
+        searching ? "\(search)|\(articles.count)|\(articles.reduce(0) { $0 + $1.wordCount })" : ""
     }
 
     private var searching: Bool { !SearchWords(search).isEmpty }
@@ -72,7 +80,7 @@ struct SavedView: View {
     @ViewBuilder
     private func row(_ article: Article) -> some View {
         NavigationLink(value: article.id) {
-            ArticleRow(article: article, found: searching ? foundInside[article.id] : nil)
+            ArticleRow(article: article, found: searching ? inside[article.id] : nil)
         }
         .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 16))
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -199,7 +207,7 @@ struct SavedView: View {
             }
             .navigationTitle("Shelf")
             .searchable(text: $search, prompt: "Search titles and articles")
-            .task(id: search) { await lookInside() }
+            .task(id: searchKey) { await lookInside() }
             .refreshable { await library.sync() }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

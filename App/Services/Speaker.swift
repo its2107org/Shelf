@@ -41,7 +41,6 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         let parts = article.speechParts
         guard !parts.isEmpty else { return }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
-        try? AVAudioSession.sharedInstance().setActive(true)
         self.parts = parts
         title = article.title
         source = article.sourceName
@@ -73,11 +72,14 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate
         utterance.postUtteranceDelay = 0.25
         current = utterance
+        try? AVAudioSession.sharedInstance().setActive(true)
         synthesizer.speak(utterance)
         showNowPlaying()
     }
 
     private func pause() {
+        // Whoever paused it last decides: only a call that did so itself starts it again.
+        interrupted = false
         guard speakingID != nil, !isPaused else { return }
         synthesizer.pauseSpeaking(at: .word)
         isPaused = true
@@ -86,13 +88,13 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     private func resume() {
         guard speakingID != nil, isPaused else { return }
-        interrupted = false
         try? AVAudioSession.sharedInstance().setActive(true)
-        if synthesizer.isPaused, synthesizer.continueSpeaking() {
+        if current != nil, synthesizer.isPaused, synthesizer.continueSpeaking() {
             isPaused = false
+            interrupted = false
             showNowPlaying()
         } else {
-            // The voice lost its place (after a long pause, say): read this paragraph again.
+            // Paused between paragraphs, or the voice lost its place: read this paragraph from its start.
             speak(part)
         }
     }
@@ -120,10 +122,15 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         let finished = ObjectIdentifier(utterance)
         Task { @MainActor in
             guard let current = self.current, ObjectIdentifier(current) == finished else { return }
-            if self.part + 1 < self.parts.count {
-                self.speak(self.part + 1)
+            guard self.part + 1 < self.parts.count else { self.finish(); return }
+            if self.isPaused {
+                // Paused just as the paragraph ended: stay quiet, and start with the next one.
+                self.current = nil
+                self.part += 1
+                self.spoken = 0
+                self.showNowPlaying()
             } else {
-                self.finish()
+                self.speak(self.part + 1)
             }
         }
     }

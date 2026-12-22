@@ -500,11 +500,14 @@ final class Library: ObservableObject {
     private func retireForYou() {
         let recRaw = Article.Origin.recommended.rawValue
         let cutoff = Date.now.addingTimeInterval(-21 * 24 * 3600)
-        let descriptor = FetchDescriptor<Article>(predicate: #Predicate { $0.originRaw == recRaw && $0.createdAt < cutoff })
-        let old = (try? context.fetch(descriptor)) ?? []
-        if !old.isEmpty {
-            for article in old { context.delete(article) }
+        let descriptor = FetchDescriptor<Article>(predicate: #Predicate { $0.originRaw == recRaw })
+        for article in (try? context.fetch(descriptor)) ?? [] {
+            // A starred one is a keeper: it belongs with the saved articles.
+            if article.isFavorite { article.origin = .saved } else if article.createdAt < cutoff { context.delete(article) }
+        }
+        if context.hasChanges {
             try? context.save()
+            refreshOutside()
         }
 
         let key = "retiredForYou"
@@ -512,7 +515,7 @@ final class Library: ObservableObject {
         for name in ["dismissedPicks", "feedbackEvents", "feedbackRevision", "feedbackSentRevision", "feedbackSent", "feedbackSites", "queueDone"] {
             UserDefaults.standard.removeObject(forKey: name)
         }
-        SharedVault.delete(service: "shelf.feedback", account: "key")
+        let localGone = SharedVault.delete(service: "shelf.feedback", account: "key")
         var synced: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: "shelf.feedback.sync",
@@ -523,7 +526,7 @@ final class Library: ObservableObject {
         if let group = SharedVault.accessGroup { synced[kSecAttrAccessGroup as String] = group }
         let status = SecItemDelete(synced as CFDictionary)
         // Tried again next time if the keychain was locked.
-        if status == errSecSuccess || status == errSecItemNotFound || status == errSecMissingEntitlement {
+        if localGone, [errSecSuccess, errSecItemNotFound, errSecMissingEntitlement].contains(status) {
             UserDefaults.standard.set(true, forKey: key)
         }
     }

@@ -17,15 +17,10 @@ struct SearchWords: Sendable {
         return words.allSatisfy { text.range(of: $0, options: Self.loosely) != nil }
     }
 
-    /// A line or so of the text around the first place it has the words, or nil if any are missing.
+    /// A line or so of the text around the first place it has any of the words, or nil if it has none.
     func excerpt(from text: String) -> String? {
-        guard !isEmpty else { return nil }
         let text = Self.plain(text)
-        var first: Range<String.Index>?
-        for word in words {
-            guard let range = text.range(of: word, options: Self.loosely) else { return nil }
-            if first.map({ range.lowerBound < $0.lowerBound }) ?? true { first = range }
-        }
+        var first = words.compactMap { text.range(of: $0, options: Self.loosely) }.min { $0.lowerBound < $1.lowerBound }
         // The exact words typed, side by side, beat one of them turning up alone earlier on.
         if let together = text.range(of: words.joined(separator: " "), options: Self.loosely) { first = together }
         guard let first else { return nil }
@@ -51,7 +46,7 @@ struct SearchWords: Sendable {
 
 /// Looks through the text of saved articles, away from the screen so typing stays smooth.
 enum ArticleSearch {
-    /// Saved articles with all the words in their text, each with the words around them.
+    /// Saved articles with all the words between their title, site and text, each with the words around them.
     static func find(_ words: SearchWords, in container: ModelContainer) async -> [UUID: String] {
         let work = Task.detached(priority: .userInitiated) { () -> [UUID: String] in
             let context = ModelContext(container)
@@ -62,7 +57,9 @@ enum ArticleSearch {
                 if Task.isCancelled { return [:] }
                 autoreleasepool {
                     let text = article.blocks.compactMap { $0.t == .image ? $0.caption : $0.text }.joined(separator: "\n")
-                    if let excerpt = words.excerpt(from: text) { found[article.id] = excerpt }
+                    // Between its title, site and text it has every word.
+                    if words.allIn([article.title, article.sourceName, text].joined(separator: "\n")),
+                       let excerpt = words.excerpt(from: text) { found[article.id] = excerpt }
                 }
             }
             return found

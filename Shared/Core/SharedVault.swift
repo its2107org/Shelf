@@ -76,10 +76,15 @@ enum SharedVault {
         return []
     }
 
-    static func delete(service: String, account: String) {
+    /// Returns false if it may still be there (the keychain was locked, say).
+    @discardableResult
+    static func delete(service: String, account: String) -> Bool {
+        var gone = true
         for useGroup in [true, false] {
-            SecItemDelete(baseQuery(service: service, account: account, useGroup: useGroup) as CFDictionary)
+            let status = SecItemDelete(baseQuery(service: service, account: account, useGroup: useGroup) as CFDictionary)
+            if ![errSecSuccess, errSecItemNotFound, errSecMissingEntitlement].contains(status) { gone = false }
         }
+        return gone
     }
 }
 
