@@ -40,7 +40,6 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         stop()
         let parts = article.speechParts
         guard !parts.isEmpty else { return }
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         self.parts = parts
         title = article.title
         source = article.sourceName
@@ -72,9 +71,15 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate
         utterance.postUtteranceDelay = 0.25
         current = utterance
-        try? AVAudioSession.sharedInstance().setActive(true)
+        Self.takeSound()
         synthesizer.speak(utterance)
         showNowPlaying()
+    }
+
+    /// Set each time, since a web page with sound in it can change it.
+    private static func takeSound() {
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+        try? AVAudioSession.sharedInstance().setActive(true)
     }
 
     private func pause() {
@@ -88,7 +93,7 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     private func resume() {
         guard speakingID != nil, isPaused else { return }
-        try? AVAudioSession.sharedInstance().setActive(true)
+        Self.takeSound()
         if current != nil, synthesizer.isPaused, synthesizer.continueSpeaking() {
             isPaused = false
             interrupted = false
@@ -101,7 +106,9 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     private func skip(by step: Int) {
         guard speakingID != nil else { return }
-        speak(min(max(part + step, 0), parts.count - 1))
+        // Skipping past the last paragraph ends it.
+        guard part + step < parts.count else { stop(); return }
+        speak(max(part + step, 0))
     }
 
     private func finish() {
