@@ -17,8 +17,6 @@ struct ShelfApp: App {
         NetworkMonitor.shared.onReconnect = {
             Task { @MainActor in
                 await Library.shared.processPending()
-                await Feedback.shared.send()
-                await Feedback.shared.flushQueueIfNeeded()
             }
         }
         Demo.seedIfRequested()
@@ -45,9 +43,6 @@ struct ShelfApp: App {
                 Task {
                     if !SubscribedSites.all.isEmpty { await SignInWebView.shareCookies() }
                     await library.sync()
-                    await Recommendations.shared.refresh()
-                    await library.processPending()
-                    await Feedback.shared.send()
                 }
             case .background:
                 Library.shared.flushRefreshOutside()
@@ -59,8 +54,6 @@ struct ShelfApp: App {
         .backgroundTask(.appRefresh(Self.refreshTaskID)) {
             Self.scheduleRefresh()
             await Library.shared.sync()
-            await Recommendations.shared.refresh(force: true)
-            await Library.shared.processPending()
             await MainActor.run { Library.shared.flushRefreshOutside() }
         }
     }

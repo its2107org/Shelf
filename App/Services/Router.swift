@@ -1,16 +1,12 @@
 import Foundation
 import SwiftUI
 
-/// Which tab is showing and which article is open, so widgets, Siri and Spotlight can jump straight in.
+/// Which article is open, so widgets, Siri and Spotlight can jump straight in.
 @MainActor
 final class Router: ObservableObject {
     static let shared = Router()
 
-    enum Tab: Hashable { case saved, forYou }
-
-    @Published var tab: Tab = .saved
     @Published var savedPath: [UUID] = []
-    @Published var forYouPath: [UUID] = []
     @Published var showSettings = ProcessInfo.processInfo.arguments.contains("-ShelfDemoSettings")
 
     func open(_ requested: UUID) {
@@ -20,17 +16,10 @@ final class Router: ObservableObject {
         let id = Library.shared.mergedIDs[requested] ?? requested
         guard let article = Library.shared.article(id: id) else {
             // Gone (deleted, or an old widget link): show the saved list rather than nothing.
-            tab = .saved
             savedPath = []
             return
         }
-        if article.origin == .recommended {
-            tab = .forYou
-            forYouPath = [id]
-        } else {
-            tab = .saved
-            savedPath = [id]
-        }
+        savedPath = [article.id]
     }
 
     func openNextUnread() {
@@ -38,7 +27,6 @@ final class Router: ObservableObject {
         if let next = SnapshotStore.read().next {
             open(next.id)
         } else {
-            tab = .saved
             savedPath = []
         }
     }
@@ -53,7 +41,6 @@ final class Router: ObservableObject {
             openNextUnread()
         case "settings":
             // shelf://settings opens the logins screen (handy as a link in messages).
-            tab = .saved
             showSettings = true
         default:
             break

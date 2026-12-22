@@ -4,6 +4,7 @@ import WidgetKit
 import CoreSpotlight
 import UniformTypeIdentifiers
 import UIKit
+import Security
 
 /// Keeps the saved list up to date: brings in things shared from other apps, prepares their
 /// text, and tells the widgets and Spotlight.
@@ -60,7 +61,6 @@ final class Library: ObservableObject {
             if origin == .saved && existing.origin == .recommended {
                 existing.origin = .saved
                 existing.createdAt = .now
-                Feedback.shared.record(.save, existing)
             }
             if origin == .saved && existing.isRead {
                 // Saved again after reading: back to the top of the unread list.
@@ -76,7 +76,6 @@ final class Library: ObservableObject {
         context.insert(article)
         try? context.save()
         refreshOutside()
-        if origin == .saved { Feedback.shared.record(.save, article) }
         return article
     }
 
@@ -94,7 +93,7 @@ final class Library: ObservableObject {
     }
 
     func delete(_ article: Article) {
-        noteDone(article)
+        if Speaker.shared.speakingID == article.id { Speaker.shared.stop() }
         rememberDeleted(article.id)
         CSSearchableIndex.default().deleteSearchableItems(withIdentifiers: [article.id.uuidString])
         context.delete(article)
@@ -109,14 +108,8 @@ final class Library: ObservableObject {
         refreshOutside()
     }
 
-    /// Starring a For You pick keeps it: it moves to Saved, so it shows under Favourites and is never
-    /// tidied away with old picks.
     func toggleFavorite(_ article: Article) {
         article.isFavorite.toggle()
-        if article.isFavorite && article.origin == .recommended {
-            article.origin = .saved
-            Feedback.shared.record(.save, article)
-        }
         try? context.save()
         refreshOutside()
     }
@@ -125,14 +118,13 @@ final class Library: ObservableObject {
 
     /// Imports anything saved from the Share button, then prepares any article still waiting.
     func sync() async {
-        // On the temporary list nothing is sent out (it would tell the widget, Spotlight and Lamplight
-        // that everything is gone).
+        // On the temporary list nothing is sent out (it would tell the widget and Spotlight that
+        // everything is gone).
         guard !storageFailed else { return }
         recheckSaved()
         importInbox()
+        retireForYou()
         await processPending()
-        await Feedback.shared.send()
-        Feedback.shared.queueChanged()
     }
 
     /// Tidies articles saved by older versions: strips page clutter and spots subscriber previews
@@ -193,7 +185,6 @@ final class Library: ObservableObject {
                     article.sharedText = item.sharedText
                 }
                 context.insert(article)
-                if url != nil { Feedback.shared.record(.save, article) }
             } else if let url, let existing = article(for: url), existing.id != item.id {
                 // Shared again: bring it to the top, and if it never came through in full, try again
                 // (the owner may have logged in since).
@@ -263,18 +254,12 @@ final class Library: ObservableObject {
 
         let pendingRaw = Article.Status.pending.rawValue
         let failedRaw = Article.Status.failed.rawValue
+        let savedRaw = Article.Origin.saved.rawValue
         let descriptor = FetchDescriptor<Article>(
-            predicate: #Predicate { ($0.statusRaw == pendingRaw || $0.statusRaw == failedRaw) && $0.attempts < 3 },
+            predicate: #Predicate { ($0.statusRaw == pendingRaw || $0.statusRaw == failedRaw) && $0.attempts < 3 && $0.originRaw == savedRaw },
             sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
         )
-        // Things the owner saved come before For You picks, so slow or paywalled picks never hold them up.
-        let fetched = (try? context.fetch(descriptor)) ?? []
-        // For You picks are got ready ahead only on Wi-Fi without Low Data Mode, and only the newest few
-        // each time (the rest get ready when opened), to spare battery and mobile data.
-        let network = NetworkMonitor.shared
-        let picks = network.isExpensive || network.isConstrained
-            ? [] : Array(fetched.filter { $0.origin == .recommended }.prefix(15))
-        let waiting = fetched.filter { $0.origin != .recommended } + picks
+        let waiting = (try? context.fetch(descriptor)) ?? []
         guard !waiting.isEmpty else { return }
 
         let maxConcurrent = 5
@@ -434,7 +419,6 @@ final class Library: ObservableObject {
         SnapshotStore.write(WidgetSnapshot(unreadCount: unread.count, next: next, updatedAt: .now))
         WidgetCenter.shared.reloadAllTimelines()
         index(unread)
-        Feedback.shared.queueChanged()
     }
 
     private static let spotlightKey = "spotlightIDs"
@@ -508,68 +492,39 @@ final class Library: ObservableObject {
         return CSSearchableItem(uniqueIdentifier: article.id.uuidString, domainIdentifier: "articles", attributeSet: attributes)
     }
 
-    // MARK: Reading queue for Lamplight
-
-    private static let doneKey = "queueDone"
-    private static let doneWindow: TimeInterval = 60 * 24 * 3600
-
-    /// Remembers links the owner finished with whose article is about to go (deleted, turned down, or a
-    /// read pick being tidied away), since nothing is left to look at afterwards.
-    private func noteDone(_ article: Article, at date: Date = .now) {
-        guard let url = article.urlString else { return }
-        let cutoff = Date.now.addingTimeInterval(-Self.doneWindow)
-        var done = (UserDefaults.standard.dictionary(forKey: Self.doneKey) as? [String: Date] ?? [:]).filter { $0.value > cutoff }
-        done[url] = max(done[url] ?? date, date)
-        UserDefaults.standard.set(done, forKey: Self.doneKey)
-    }
-
-    /// the owner's unread saves, newest first, and every link he read, deleted or turned down lately.
-    func readingQueue() -> [String: Any] {
-        let iso = ISO8601DateFormatter()
-        let cutoff = Date.now.addingTimeInterval(-Self.doneWindow)
-        let savedRaw = Article.Origin.saved.rawValue
-        let unreadDescriptor = FetchDescriptor<Article>(
-            predicate: #Predicate { $0.readAt == nil && $0.originRaw == savedRaw },
-            sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
-        )
-        let saved = ((try? context.fetch(unreadDescriptor)) ?? []).filter { $0.urlString != nil }
-        let savedURLs = Set(saved.compactMap(\.urlString))
-
-        var done = (UserDefaults.standard.dictionary(forKey: Self.doneKey) as? [String: Date]) ?? [:]
-        let readDescriptor = FetchDescriptor<Article>(predicate: #Predicate { $0.readAt != nil })
-        for article in (try? context.fetch(readDescriptor)) ?? [] {
-            guard let url = article.urlString, let readAt = article.readAt else { continue }
-            done[url] = max(done[url] ?? readAt, readAt)
-        }
-        // Something saved again since is back on the list, not done.
-        let doneURLs = done
-            .filter { $0.value > cutoff && !savedURLs.contains($0.key) }
-            .sorted { $0.value > $1.value }
-            .map(\.key)
-
-        let items = saved.map { article -> [String: Any] in
-            [
-                "url": article.urlString ?? "",
-                "title": article.title,
-                "site": article.sourceName,
-                "savedAt": iso.string(from: article.createdAt),
-                "minutes": article.minutes.map { $0 as Any } ?? NSNull(),
-            ]
-        }
-        return ["saved": items, "done": doneURLs]
-    }
-
     // MARK: Housekeeping
 
-    /// Removes old recommendations the owner never saved.
-    func pruneRecommendations() {
+    /// For You is gone. Its last picks were never saved by the owner, so they go on the same terms as
+    /// before (three weeks after they arrived), and the lists it kept go with it. The GitHub key it used
+    /// comes off the phone and out of iCloud Keychain, since nothing needs it any more.
+    private func retireForYou() {
         let recRaw = Article.Origin.recommended.rawValue
         let cutoff = Date.now.addingTimeInterval(-21 * 24 * 3600)
         let descriptor = FetchDescriptor<Article>(predicate: #Predicate { $0.originRaw == recRaw && $0.createdAt < cutoff })
-        for article in (try? context.fetch(descriptor)) ?? [] {
-            if let readAt = article.readAt { noteDone(article, at: readAt) }
-            context.delete(article)
+        let old = (try? context.fetch(descriptor)) ?? []
+        if !old.isEmpty {
+            for article in old { context.delete(article) }
+            try? context.save()
         }
-        try? context.save()
+
+        let key = "retiredForYou"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        for name in ["dismissedPicks", "feedbackEvents", "feedbackRevision", "feedbackSentRevision", "feedbackSent", "feedbackSites", "queueDone"] {
+            UserDefaults.standard.removeObject(forKey: name)
+        }
+        SharedVault.delete(service: "shelf.feedback", account: "key")
+        var synced: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "shelf.feedback.sync",
+            kSecAttrAccount as String: "key",
+            kSecAttrSynchronizable as String: true,
+            kSecUseDataProtectionKeychain as String: true
+        ]
+        if let group = SharedVault.accessGroup { synced[kSecAttrAccessGroup as String] = group }
+        let status = SecItemDelete(synced as CFDictionary)
+        // Tried again next time if the keychain was locked.
+        if status == errSecSuccess || status == errSecItemNotFound || status == errSecMissingEntitlement {
+            UserDefaults.standard.set(true, forKey: key)
+        }
     }
 }

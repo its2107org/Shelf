@@ -6,6 +6,9 @@ import SwiftData
 enum Demo {
     static var isOn: Bool { ProcessInfo.processInfo.arguments.contains("-ShelfDemo") }
 
+    /// Something typed in the search box, for its screenshot.
+    static var search: String { isOn && ProcessInfo.processInfo.arguments.contains("-ShelfDemoSearch") ? "fund's cafe" : "" }
+
     static func seedIfRequested() {
         guard isOn else { return }
         let library = Library.shared
@@ -24,6 +27,7 @@ enum Demo {
             var blocks = [Block(t: .paragraph, text: paragraph)]
             blocks.append(Block(t: .heading, text: "A sample heading"))
             blocks.append(contentsOf: Array(repeating: Block(t: .paragraph, text: paragraph), count: 5))
+            if offset == 3 { blocks.append(Block(t: .paragraph, text: "Near the end, the writer finds the fund’s first café investment, long since forgotten.")) }
             blocks.insert(Block(t: .quote, text: "A sample quote, shown the way quotes appear in articles."), at: 2)
             article.apply(ExtractedArticle(title: sample.0, byline: "By a sample writer", siteName: sample.1, excerpt: paragraph, leadImage: nil, blocks: blocks))
             article.wordCount = sample.3 * 230
@@ -31,26 +35,10 @@ enum Demo {
             if offset == 2 { article.isFavorite = true }
             context.insert(article)
         }
-        let picks: [(String, String, String)] = [
-            ("Example pick: the economics of next-generation consumer brands", "Sample Review", "Fits your interest in consumer investing and challenger brands."),
-            ("Example pick: inside a long investigation into AI and belief", "Sample Times", "A long-form piece on AI, like the ones you asked for.")
-        ]
-        for (offset, pick) in picks.enumerated() {
-            let article = Article(url: URL(string: "https://example.com/pick\(offset)"), title: pick.0, origin: .recommended)
-            article.siteName = pick.1
-            article.recommendationReason = pick.2
-            article.recommendedAt = .now
-            article.apply(ExtractedArticle(title: pick.0, byline: nil, siteName: pick.1, excerpt: nil, leadImage: nil, blocks: Array(repeating: Block(t: .paragraph, text: paragraph), count: 4)))
-            article.wordCount = (offset == 0 ? 8 : 25) * 230
-            context.insert(article)
-        }
         try? context.save()
         library.refreshOutside()
 
         let args = ProcessInfo.processInfo.arguments
-        if args.contains("-ShelfDemoForYou") {
-            Router.shared.tab = .forYou
-        }
         if args.contains("-ShelfDemoReader") {
             let descriptor = FetchDescriptor<Article>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
             if let first = try? context.fetch(descriptor).first(where: { $0.origin == .saved }) {

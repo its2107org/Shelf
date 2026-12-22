@@ -13,6 +13,7 @@ final class Article {
 
     enum Origin: Int, Codable {
         case saved = 0
+        /// A pick from the old For You tab. None are added now; the last ones are tidied away.
         case recommended = 1
     }
 
@@ -34,12 +35,12 @@ final class Article {
     var progressIndex: Int
     var blockCount: Int
     var attempts: Int
+    // These two and `rating` belonged to For You. They stay so lists saved by older versions still open.
     var recommendationReason: String?
     var recommendedAt: Date?
     var sharedText: String?
     /// Only the start of a subscriber-only article came through.
     var isPartial: Bool = false
-    /// the owner's thumb on a For You pick: 1 liked, -1 not for him, 0 not rated.
     var rating: Int = 0
     /// A section the owner chose himself; when empty, Shelf sorts the article automatically.
     var customTopic: String?
@@ -142,11 +143,10 @@ final class Article {
         status = .ready
     }
 
-    /// Plain text for reading aloud.
-    var speechText: String {
-        let body = blocks.compactMap { block -> String? in
-            block.t == .image ? nil : block.text
-        }
-        return ([title] + body).joined(separator: "\n\n")
+    /// The title and then each paragraph, for reading aloud.
+    var speechParts: [String] {
+        ([title] + blocks.compactMap { $0.t == .image ? nil : $0.text })
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
     }
 }

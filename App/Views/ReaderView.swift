@@ -216,23 +216,6 @@ struct ReaderView: View {
                 .buttonStyle(.bordered)
                 .tint(.blue)
             }
-            if article.origin == .recommended {
-                HStack(spacing: 10) {
-                    Text("Good pick?").font(.subheadline).foregroundStyle(.secondary)
-                    ThumbButtons(article: article)
-                }
-                .padding(.top, 4)
-            }
-            if article.origin == .recommended, let url = article.url {
-                Button {
-                    _ = library.save(url: url)
-                } label: {
-                    Label("Save to Shelf", systemImage: "plus")
-                        .font(.subheadline.weight(.semibold))
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(.blue)
-            }
         }
         .frame(maxWidth: .infinity)
     }

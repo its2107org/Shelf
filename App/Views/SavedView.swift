@@ -15,7 +15,11 @@ struct SavedView: View {
     private var articles: [Article]
 
     @State private var filter: Filter = .unread
-    @State private var search = ""
+    @State private var search = Demo.search
+    /// Articles whose text has the words searched for, with the words around them.
+    @State private var foundInside: [UUID: String] = [:]
+    /// The search `foundInside` answers (it takes a moment to look through every article).
+    @State private var foundFor = ""
     @State private var myTopics = MyTopics.all
     @State private var movingArticle: Article?
     @State private var newTopicName = ""
@@ -23,21 +27,26 @@ struct SavedView: View {
     @State private var renameText = ""
 
     private var shown: [Article] {
+        let words = SearchWords(search)
+        // A search looks through everything saved, read or not.
+        guard words.isEmpty else {
+            let named = articles.filter { words.allIn($0.title + " " + $0.sourceName) }
+            let ids = Set(named.map(\.id))
+            return named + articles.filter { foundInside[$0.id] != nil && !ids.contains($0.id) }
+        }
         let base: [Article]
         switch filter {
         case .unread: base = articles.filter { !$0.isRead }
         case .read: base = articles.filter { $0.isRead }.sorted { ($0.readAt ?? .distantPast) > ($1.readAt ?? .distantPast) }
         case .favourites: base = articles.filter { $0.isFavorite }
         }
-        let query = search.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return base }
-        return base.filter {
-            $0.title.localizedCaseInsensitiveContains(query) || $0.sourceName.localizedCaseInsensitiveContains(query)
-        }
+        return base
     }
 
+    private var searching: Bool { !SearchWords(search).isEmpty }
+
     /// Unread and Favourites are grouped into topic sections; Read stays in reading order.
-    private var sectioned: Bool { filter != .read && search.trimmingCharacters(in: .whitespaces).isEmpty && shown.count >= 4 }
+    private var sectioned: Bool { filter != .read && !searching && shown.count >= 4 }
 
     private struct TopicSection: Identifiable {
         let name: String
@@ -63,7 +72,7 @@ struct SavedView: View {
     @ViewBuilder
     private func row(_ article: Article) -> some View {
         NavigationLink(value: article.id) {
-            ArticleRow(article: article)
+            ArticleRow(article: article, found: searching ? foundInside[article.id] : nil)
         }
         .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 16))
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -120,13 +129,15 @@ struct SavedView: View {
     var body: some View {
         NavigationStack(path: $router.savedPath) {
             List {
-                Section {
-                    Picker("Show", selection: $filter) {
-                        ForEach(Filter.allCases) { Text($0.rawValue).tag($0) }
+                if !searching {
+                    Section {
+                        Picker("Show", selection: $filter) {
+                            ForEach(Filter.allCases) { Text($0.rawValue).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 8, trailing: 20))
+                        .listRowSeparator(.hidden)
                     }
-                    .pickerStyle(.segmented)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 8, trailing: 20))
-                    .listRowSeparator(.hidden)
                 }
 
                 if sectioned {
@@ -187,7 +198,8 @@ struct SavedView: View {
                 }
             }
             .navigationTitle("Shelf")
-            .searchable(text: $search, prompt: "Search")
+            .searchable(text: $search, prompt: "Search titles and articles")
+            .task(id: search) { await lookInside() }
             .refreshable { await library.sync() }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -214,9 +226,30 @@ struct SavedView: View {
         }
     }
 
+    /// Looks through the text of every saved article, once typing pauses.
+    private func lookInside() async {
+        let asked = search
+        let words = SearchWords(asked)
+        guard !words.isEmpty else {
+            foundInside = [:]
+            foundFor = ""
+            return
+        }
+        try? await Task.sleep(for: .milliseconds(250))
+        guard !Task.isCancelled else { return }
+        let found = await ArticleSearch.find(words, in: library.container)
+        guard !Task.isCancelled else { return }
+        foundInside = found
+        foundFor = asked
+    }
+
     @ViewBuilder private var emptyState: some View {
-        if !search.isEmpty {
-            ContentUnavailableView.search(text: search)
+        if searching {
+            if foundFor == search {
+                ContentUnavailableView.search(text: search)
+            } else {
+                ProgressView()
+            }
         } else {
             switch filter {
             case .unread:
@@ -238,7 +271,8 @@ struct SavedView: View {
 
 struct ArticleRow: View {
     let article: Article
-    var showReason = false
+    /// The words around what was searched for, when it was found inside the article.
+    var found: String?
     @ObservedObject private var network = NetworkMonitor.shared
 
     var body: some View {
@@ -250,19 +284,19 @@ struct ArticleRow: View {
                     .lineLimit(1)
                 Text(article.title)
                     .font(.headline)
-                    .foregroundStyle(article.isRead && !showReason ? .secondary : .primary)
+                    .foregroundStyle(article.isRead ? .secondary : .primary)
                     .lineLimit(3)
-                if showReason, let reason = article.recommendationReason {
-                    Text(reason)
+                if let found {
+                    Text(found)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
                 HStack(spacing: 6) {
-                    if article.status == .pending && !showReason && network.isOnline {
+                    if article.status == .pending && network.isOnline {
                         ProgressView().controlSize(.mini)
                     }
-                    Text(showReason ? (article.minutes.map { "\($0) min read" } ?? "Article") : article.metaLine)
+                    Text(article.metaLine)
                     if article.isFavorite {
                         Image(systemName: "star.fill").foregroundStyle(.orange).imageScale(.small)
                     }
@@ -270,10 +304,6 @@ struct ArticleRow: View {
                         ProgressView(value: article.progress)
                             .frame(width: 36)
                             .tint(.blue)
-                    }
-                    if showReason {
-                        Spacer(minLength: 8)
-                        ThumbButtons(article: article)
                     }
                 }
                 .font(.footnote)
@@ -283,35 +313,6 @@ struct ArticleRow: View {
             Thumbnail(article: article)
         }
         .contentShape(Rectangle())
-    }
-}
-
-/// 👍 / 👎 on a For You pick. Thumbs down hides it; both teach the daily picks.
-struct ThumbButtons: View {
-    let article: Article
-
-    var body: some View {
-        HStack(spacing: 18) {
-            Button {
-                withAnimation { Recommendations.shared.rate(article, liked: true) }
-            } label: {
-                Image(systemName: article.rating == 1 ? "hand.thumbsup.fill" : "hand.thumbsup")
-                    .foregroundStyle(article.rating == 1 ? Color.blue : Color.secondary)
-            }
-            .accessibilityLabel(article.rating == 1 ? "Liked" : "Like")
-            Button {
-                let id = article.id
-                // Leave the article first if it's open, since thumbs down removes it.
-                Router.shared.forYouPath.removeAll { $0 == id }
-                withAnimation { Recommendations.shared.rate(article, liked: false) }
-            } label: {
-                Image(systemName: "hand.thumbsdown").foregroundStyle(.secondary)
-            }
-            .accessibilityLabel("Not for me")
-        }
-        .buttonStyle(.borderless)
-        .font(.subheadline)
-        .sensoryFeedback(.selection, trigger: article.rating)
     }
 }
 

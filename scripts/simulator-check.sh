@@ -50,9 +50,9 @@ for mode in light dark; do
   xcrun simctl ui "$UDID" appearance $mode
   shoot "saved-$mode"
   shoot "reader-$mode" -ShelfDemoReader
-  shoot "foryou-$mode" -ShelfDemoForYou
 done
 xcrun simctl ui "$UDID" appearance light
 shoot "partial-light" -ShelfDemoReader -ShelfDemoPartial
 shoot "settings-light" -ShelfDemoSettings
+shoot "search-light" -ShelfDemoSearch
 ls -la shots

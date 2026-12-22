@@ -2,7 +2,7 @@ name: Check build and screenshots
 on:
   push:
     branches: ["**"]
-    paths-ignore: ["feed/**", "**.md"]
+    paths-ignore: ["**.md"]
   workflow_dispatch:
 
 concurrency:
