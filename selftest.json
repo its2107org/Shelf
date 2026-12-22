@@ -1,0 +1,152 @@
+[
+  {
+    "firstText" : "The US Congress has passed export legislation imposing controls on countries that manufacture equipment using American-made AI chips, and requiring firms to tra",
+    "images" : 0,
+    "ms" : 6694,
+    "ok" : true,
+    "paragraphs" : 41,
+    "site" : "BBC News",
+    "title" : "US Congress passes AI chip export restrictions in wake of Nvidia scandal",
+    "url" : "https:\/\/www.bbc.co.uk\/news\/articles\/ckq66r34m9z0o?at_medium=RSS&at_campaign=rss",
+    "words" : 1108
+  },
+  {
+    "firstText" : "The question of who would be the next James Bond dominated this year’s cultural discourse to a tedious degree. Boring, however, is the last thing you could call",
+    "images" : 3,
+    "ms" : 3678,
+    "ok" : true,
+    "paragraphs" : 11,
+    "site" : "the Guardian",
+    "title" : "‘I taught Patrick Stewart the word bloodclaat!’ Riz Ahmed on his wickedly funny hit show",
+    "url" : "https:\/\/www.theguardian.com\/tv-and-radio\/2026\/dec\/22\/riz-ahmed-interview-bait-patrick-stewart",
+    "words" : 1173
+  },
+  {
+    "firstText" : "You have been granted access, use your keyboard to continue reading.",
+    "images" : 1,
+    "ms" : 25368,
+    "ok" : true,
+    "paragraphs" : 37,
+    "partial" : false,
+    "site" : "The New York Times",
+    "title" : "House Unanimously Votes to Tighten Chip Export Restrictions",
+    "url" : "https:\/\/www.nytimes.com\/2026\/12\/21\/us\/politics\/ai-chips-exports-bill.html",
+    "words" : 1246
+  },
+  {
+    "firstText" : "FILE - The OpenAI logo is seen at the \"ALL IN 2026\" conference at the Palais des Congres de Montreal in Montreal, Quebec, on September 17, 2026. ANDREJ IVANOV\/A",
+    "images" : 1,
+    "ms" : 1162,
+    "ok" : true,
+    "paragraphs" : 25,
+    "site" : "NPR",
+    "title" : "AI agents organize 'wedding,' write poetry in the latest instance of misbehavior",
+    "url" : "https:\/\/www.npr.org\/2026\/12\/22\/nx-s1-6087984\/ai-agents-organize-wedding-and-write-poetry-in-the-latest-instance-of-misbehavior",
+    "words" : 789
+  },
+  {
+    "firstText" : "Tens of thousands of Palestinians began returning to a ravaged northern Gaza and what was left of their homes and families, after Hamas agreed to release more h",
+    "images" : 0,
+    "ms" : 25374,
+    "ok" : true,
+    "paragraphs" : 4,
+    "partial" : true,
+    "site" : "The Wall Street Journal",
+    "title" : "Palestinians Stream Back to Northern Gaza on Foot After Hostage-Release Breakthrough",
+    "url" : "https:\/\/www.wsj.com\/articles\/palestinians-flock-back-to-northern-gaza-on-foot-after-hostage-release-breakthrough-3f60e2db",
+    "words" : 129
+  },
+  {
+    "firstText" : "Subscribe to unlock this article",
+    "images" : 3,
+    "ms" : 22557,
+    "ok" : true,
+    "paragraphs" : 12,
+    "partial" : true,
+    "title" : "US lawmakers vote for sweeping controls on AI chip exports to China",
+    "url" : "https:\/\/www.ft.com\/content\/e517cb5f-6522-4c66-af47-6707fc99d8ae?syn-25a6b1a6=1",
+    "words" : 140
+  },
+  {
+    "error" : "badResponse",
+    "ms" : 20341,
+    "ok" : false,
+    "url" : "https:\/\/www.economist.com\/finance-and-economics\/2026\/12\/21\/how-private-credit-toughed-out-its-annus-horribilis"
+  },
+  {
+    "firstText" : "December 21, 2026 at 11:02 PM UTC",
+    "images" : 0,
+    "ms" : 24683,
+    "ok" : true,
+    "paragraphs" : 5,
+    "partial" : true,
+    "site" : "Bloomberg.com",
+    "title" : "Oil Steadies With Ship Attacks and Trump-Eisenkot Meet in Focus",
+    "url" : "https:\/\/www.bloomberg.com\/news\/articles\/2026-12-21\/latest-oil-market-news-and-analysis-for-dec-22",
+    "words" : 113
+  },
+  {
+    "firstText" : "The 7LIVEDeveloping stories we're following",
+    "images" : 14,
+    "ms" : 3530,
+    "ok" : true,
+    "paragraphs" : 54,
+    "site" : "The Washington Post",
+    "title" : "U.N. agrees to temporarily appoint Guyana’s Catherine Pollard as ‘caretaker’ chief",
+    "url" : "https:\/\/www.washingtonpost.com\/world\/2026\/12\/21\/un-agrees-temporarily-appoint-guyanas-catherine-powell-caretaker-chief\/",
+    "words" : 1752
+  },
+  {
+    "firstText" : "10:37PM",
+    "images" : 13,
+    "ms" : 1053,
+    "ok" : true,
+    "paragraphs" : 260,
+    "site" : "The Telegraph",
+    "title" : "Ten-man Villa beat Chelsea on night of VAR chaos at Stamford Bridge",
+    "url" : "https:\/\/www.telegraph.co.uk\/football\/2026\/12\/21\/chelsea-vs-aston-villa-live-score-updates-premier-league\/",
+    "words" : 5524
+  },
+  {
+    "firstText" : "Chip stocks fell in extended trading on Tuesday after the U.S. Congress voted to ramp up export controls on semiconductors and equipment used to make them.",
+    "images" : 3,
+    "ms" : 634,
+    "ok" : true,
+    "paragraphs" : 17,
+    "site" : "CNBC",
+    "title" : "Chip stocks fall after House passes bill tightening AI export controls",
+    "url" : "https:\/\/www.cnbc.com\/2026\/12\/22\/asml-us-export-chip-rules-match-act-china.html",
+    "words" : 496
+  },
+  {
+    "firstText" : "just setting up my twttr",
+    "images" : 0,
+    "ms" : 528,
+    "ok" : false,
+    "paragraphs" : 1,
+    "site" : "X",
+    "title" : "just setting up my twttr",
+    "url" : "https:\/\/x.com\/jack\/status\/20",
+    "words" : 5
+  },
+  {
+    "firstText" : "July 2023",
+    "images" : 0,
+    "ms" : 888,
+    "ok" : true,
+    "paragraphs" : 263,
+    "title" : "How to Do Great Work",
+    "url" : "https:\/\/paulgraham.com\/greatwork.html",
+    "words" : 11822
+  },
+  {
+    "firstText" : "A bookcase also called a bookshelf, is a piece of furniture with horizontal shelves, often in a cabinet, used to store books or other printed materials. Bookcas",
+    "images" : 16,
+    "ms" : 838,
+    "ok" : true,
+    "paragraphs" : 30,
+    "title" : "Bookcase - Wikipedia",
+    "url" : "https:\/\/en.wikipedia.org\/wiki\/Bookcase",
+    "words" : 2517
+  }
+]
